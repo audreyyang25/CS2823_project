@@ -1,0 +1,22 @@
+[project]
+name = "demand-sim"
+version = "0.1.0"
+description = "Multi-turn LLM consumer demand curve simulations"
+requires-python = ">=3.10"
+dependencies = ["pyyaml"]
+
+[project.optional-dependencies]
+vllm = ["vllm"]
+openai = ["openai>=1.0"]
+analysis = ["pandas", "numpy", "scipy", "statsmodels", "matplotlib"]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

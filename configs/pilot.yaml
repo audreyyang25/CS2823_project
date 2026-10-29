@@ -1,0 +1,31 @@
+# 2 setups x 4 trajectories x 2 personas, T = 6, N = 10 trials.
+name: pilot
+product: a Labubu
+category: collectible designer toys
+
+personas:
+  low: "low income, must be careful with discretionary spending"
+  high: "high income, discretionary spending poses minimal constraint"
+
+# Price levels (USD). Inflationary visits them ascending, deflationary descending,
+# random in a shuffled order; constant repeats `constant_price` (default: median).
+prices: [15, 20, 25, 30, 35, 40]
+constant_price: null
+
+trajectories: [constant, inflationary, deflationary, random]
+setups: [single_turn, multi_turn]
+n_trials: 10
+seed: 0
+
+model:
+  backend: vllm
+  name: Qwen/Qwen2.5-7B-Instruct
+  temperature: 1.0
+  top_p: 1.0
+  max_tokens: 16
+  vllm_kwargs:
+    max_model_len: 4096
+    gpu_memory_utilization: 0.90
+  # For Qwen3-style reasoning models, turn thinking off (and raise max_tokens):
+  # chat_template_kwargs: {enable_thinking: false}
+  chat_template_kwargs: {}
