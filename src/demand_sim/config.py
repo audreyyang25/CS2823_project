@@ -41,6 +41,13 @@ class ExperimentConfig:
     setups: list[str] = field(default_factory=lambda: ["single_turn", "multi_turn"])
     n_trials: int = 10
     seed: int = 0
+    # Ask for brief reasoning before the integer. Off by default to stay faithful to
+    # Gui and Toubia (2023); needs a larger model.max_tokens when on.
+    elicit_reasoning: bool = False
+    # Whether a turn's reasoning stays in the context the later turns see. Off mirrors
+    # standard reasoning-model practice (scratchpads are dropped between turns) and
+    # keeps multi-turn history comparable to the non-reasoning runs.
+    keep_reasoning_in_history: bool = False
     model: ModelConfig = field(default_factory=ModelConfig)
 
     @property

@@ -48,8 +48,11 @@ validation): set `model.backend: openai`, `model.base_url`, and `model.api_key_e
 
 ## Outputs (per run directory)
 
-- `responses.jsonl`: one row per (session, turn), with price, prev_price, parsed quantity, raw reply, and seed
-- `transcripts.jsonl`: full message histories
+- `responses.jsonl`: one row per (session, turn), with price, prev_price, parsed `quantity`,
+  `reasoning`, `answer_text`, `raw_response`, `truncated`, and seed. **Row order is by turn**
+  (all turn 1, then all turn 2, …), with sessions interleaved; key on `session_id` + `turn`.
+- `transcripts.jsonl`: one line per session — the `messages` the model actually saw, plus a
+  `turns` list giving each week split into price / reasoning / answer / quantity
 - after `analyze`: `summary.csv`, `elasticities.csv`, `arc_elasticities.csv`, `tests.txt`, `demand_curves.png`
 
 ## Design notes
@@ -64,3 +67,15 @@ validation): set `model.backend: openai`, `model.base_url`, and `model.api_key_e
 - **Elasticity** comes from `log E[q] = a + ε log P` (Poisson GLM), which handles `q = 0`.
   SEs are clustered by session.
 - `temperature: 1.0` with per-call seeds gives variation across the N trials while staying reproducible.
+- **Chain of thought** is always stored apart from the number. `reasoning` holds `<think>`-style
+  scratchpads (closed, unclosed, or closing-tag-only) and any prose before an `ANSWER:` line;
+  `answer_text` is what remains. `truncated` flags a scratchpad cut off by `max_tokens`, and
+  `quantity_from_reasoning` flags a number that had to be read out of the scratchpad because
+  nothing was left outside it — filter those out before analysis.
+- The default prompt demands a bare integer, so `reasoning` is usually empty. Set
+  `elicit_reasoning: true` (and raise `max_tokens`) for a CoT treatment, or point
+  `model.name` at a thinking model. Either way `keep_reasoning_in_history: false` drops the
+  scratchpad from the context the later weeks see, so the multi-turn history stays comparable
+  to a non-reasoning run; set it true to study reasoning that compounds across weeks.
+- Quantity parsing takes the **last** standalone integer, ignoring `$`-prefixed and decimal
+  numbers, so a model that quotes the price back ("at $27.50 I'd buy 2") still scores 2.

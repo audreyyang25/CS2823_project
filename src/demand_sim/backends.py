@@ -93,11 +93,16 @@ class MockBackend(Backend):
         replies = []
         for messages, seed in zip(conversations, seeds):
             rng = random.Random(seed)
-            low = "low income" in messages[0]["content"].lower()
+            system = messages[0]["content"].lower()
+            low = "low income" in system
             price = float(self._price_re.findall(messages[-1]["content"])[-1])
             eps, scale = (-2.0, 2.0 * 20**2) if low else (-0.5, 3.0 * 20**0.5)
-            mean = scale * price**eps
-            replies.append(str(_poisson(rng, mean)))
+            q = _poisson(rng, scale * price**eps)
+            if "answer:" in system:  # mimic a reasoning model, to exercise the CoT split
+                replies.append(f"<think>At ${price:.2f} with elasticity {eps}, "
+                               f"{q} units feels right.</think>\nANSWER: {q}")
+            else:
+                replies.append(str(q))
         return replies
 
 

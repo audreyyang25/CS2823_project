@@ -18,7 +18,7 @@ import yaml
 
 from .backends import Message, make_backend
 from .config import ExperimentConfig
-from .prompts import parse_quantity, system_prompt, user_prompt
+from .prompts import ParsedResponse, parse_response, system_prompt, user_prompt
 from .trajectories import make_trajectory
 
 
@@ -32,7 +32,8 @@ class Session:
     persona: str
     trial: int
     prices: list[float]
-    messages: list[Message] = field(default_factory=list)
+    messages: list[Message] = field(default_factory=list)  # what the model sees
+    turns: list[dict] = field(default_factory=list)  # per-turn parsed records
 
 
 def build_sessions(cfg: ExperimentConfig) -> list[Session]:
@@ -65,7 +66,9 @@ def build_sessions(cfg: ExperimentConfig) -> list[Session]:
 
     for s in sessions:
         s.messages.append(
-            {"role": "system", "content": system_prompt(cfg.personas[s.persona], cfg.product)}
+            {"role": "system",
+             "content": system_prompt(cfg.personas[s.persona], cfg.product,
+                                      cfg.elicit_reasoning)}
         )
     return sessions
 
@@ -100,8 +103,14 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> None:
             print(f"turn {t + 1}/{max_turns}: {len(active)} calls in {time.time() - start:.1f}s")
 
             for s, reply, seed in zip(active, replies, seeds):
-                s.messages.append({"role": "assistant", "content": reply})
-                q = parse_quantity(reply)
+                parsed = parse_response(reply)
+                # By default only the answer goes back into the context, so the
+                # scratchpad does not accumulate across weeks.
+                s.messages.append({
+                    "role": "assistant",
+                    "content": parsed.raw if cfg.keep_reasoning_in_history
+                    else (parsed.answer_text or parsed.raw),
+                })
                 row = {
                     "session_id": s.session_id,
                     "setup": s.setup,
@@ -111,25 +120,52 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> None:
                     "turn": t + 1,
                     "price": s.prices[t],
                     "prev_price": s.prices[t - 1] if t > 0 else None,
-                    "quantity": q,
-                    "parse_ok": q is not None,
-                    "raw_response": reply,
+                    "quantity": parsed.quantity,
+                    "parse_ok": parsed.parse_ok,
+                    "reasoning": parsed.reasoning,
+                    "reasoning_chars": len(parsed.reasoning),
+                    "answer_text": parsed.answer_text,
+                    "raw_response": parsed.raw,
+                    "truncated": parsed.truncated,
+                    "quantity_from_reasoning": parsed.quantity_from_reasoning,
                     "seed": seed,
                     "backend": cfg.model.backend,
                     "model": cfg.model.name,
                     "temperature": cfg.model.temperature,
+                    "elicit_reasoning": cfg.elicit_reasoning,
                 }
+                s.turns.append(row)
                 f.write(json.dumps(row) + "\n")
             f.flush()
 
+    # One line per session: the chat as the model saw it, plus each turn split into
+    # price / reasoning / answer / quantity.
     with open(out_dir / "transcripts.jsonl", "w") as f:
         for s in sessions:
-            f.write(json.dumps({"session_id": s.session_id, "prices": s.prices,
-                                "messages": s.messages}) + "\n")
+            f.write(json.dumps({
+                "session_id": s.session_id,
+                "setup": s.setup,
+                "trajectory": s.trajectory,
+                "persona": s.persona,
+                "trial": s.trial,
+                "prices": s.prices,
+                "messages": s.messages,
+                "turns": [
+                    {k: r[k] for k in ("turn", "price", "quantity", "reasoning",
+                                       "answer_text", "raw_response", "truncated")}
+                    for r in s.turns
+                ],
+            }) + "\n")
 
-    n_bad = sum(parse_quantity(m["content"]) is None
-                for s in sessions for m in s.messages if m["role"] == "assistant")
-    print(f"done; {n_bad}/{n_calls} replies failed to parse. Results in {out_dir}")
+    records = [r for s in sessions for r in s.turns]
+    n_bad = sum(not r["parse_ok"] for r in records)
+    n_trunc = sum(r["truncated"] for r in records)
+    n_cot = sum(r["reasoning_chars"] > 0 for r in records)
+    print(f"done; {n_bad}/{n_calls} replies failed to parse, "
+          f"{n_cot}/{n_calls} carried reasoning text, {n_trunc} were truncated mid-scratchpad.")
+    if cfg.elicit_reasoning and n_trunc:
+        print("  raise model.max_tokens: scratchpads are being cut off.")
+    print(f"Results in {out_dir}")
 
 
 def main() -> None:

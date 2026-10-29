@@ -17,12 +17,19 @@ setups: [single_turn, multi_turn]
 n_trials: 10
 seed: 0
 
+# Ask the model to reason before answering, and store that reasoning separately.
+# Off keeps the Gui & Toubia (2023) prompt exactly; on appends an 'ANSWER: <int>'
+# instruction and needs a bigger model.max_tokens (~256).
+elicit_reasoning: false
+# Whether a week's reasoning stays in the context the later weeks see.
+keep_reasoning_in_history: false
+
 model:
   backend: vllm
   name: Qwen/Qwen2.5-7B-Instruct
   temperature: 1.0
   top_p: 1.0
-  max_tokens: 16
+  max_tokens: 16        # raise to ~256 with elicit_reasoning or a thinking model
   vllm_kwargs:
     max_model_len: 4096
     gpu_memory_utilization: 0.90

@@ -41,10 +41,11 @@ def poisson_fit(formula: str, data: pd.DataFrame):
 
 
 def summarize(df: pd.DataFrame) -> pd.DataFrame:
-    return (df.groupby(["condition", "persona", "price"])
-              .agg(mean_q=("quantity", "mean"), sd_q=("quantity", "std"),
-                   n=("quantity", "size"), parse_rate=("parse_ok", "mean"))
-              .reset_index())
+    aggs = dict(mean_q=("quantity", "mean"), sd_q=("quantity", "std"),
+                n=("quantity", "size"), parse_rate=("parse_ok", "mean"))
+    if "reasoning_chars" in df:
+        aggs["mean_reasoning_chars"] = ("reasoning_chars", "mean")
+    return df.groupby(["condition", "persona", "price"]).agg(**aggs).reset_index()
 
 
 def elasticities(ok: pd.DataFrame) -> pd.DataFrame:
@@ -155,6 +156,12 @@ def main() -> None:
     ok = df[df.parse_ok].copy()
     ok["quantity"] = ok.quantity.astype(int)
     print(f"{len(df)} responses, parse rate {df.parse_ok.mean():.1%}")
+    if "reasoning_chars" in df:
+        with_cot = df.reasoning_chars > 0
+        print(f"reasoning text on {with_cot.mean():.1%} of replies "
+              f"(mean {df.loc[with_cot, 'reasoning_chars'].mean():.0f} chars); "
+              f"{df.truncated.sum()} truncated, "
+              f"{df.quantity_from_reasoning.sum()} quantities read out of the scratchpad")
 
     summary = summarize(df)
     summary.to_csv(run_dir / "summary.csv", index=False)
