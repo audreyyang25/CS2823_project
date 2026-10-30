@@ -94,19 +94,61 @@ design.
 
 ## C3
 
-C3 (https://docs.cthree.cloud/) runs **batch GPU jobs, not a hosted inference API**, so there
-is no base URL to call — real inference means submitting a job that loads the model with vLLM
-in-process. `.c3` requests the hardware and container; `run.sh` is the entry point and writes
-results to `$C3_ARTIFACTS_DIR` (`/artifacts`), the only directory collected on exit. Hardware
-classes are `l40` (48 GB, default), `a100`, `h100`.
+C3 (https://docs.cthree.cloud/) runs **batch GPU jobs, not a hosted inference API**, so real
+inference means submitting a job that loads the model with vLLM in-process. `run.sh` is the
+entry point and writes to `$C3_ARTIFACTS_DIR`, the only directory collected on exit.
 
-Unverified assumptions in the current job config, worth confirming before trusting a run:
-the pinned `vllm/vllm-openai` image tag is current, and C3 jobs have outbound internet to
-download weights from HuggingFace. Gated models need `HF_TOKEN` in a `.env` file, which C3
-uploads and `run.sh` sources — note that this ships the token to C3.
+Everything below was established by probe on 2026-10-30, costs real money to re-derive, and
+is not in C3's docs. Do not "simplify" any of it without re-probing first.
+
+**No Docker image. Use `python:` mode.** `.c3` points at `c3env/` (a `pyproject.toml` +
+`uv.lock` pair, no virtualenv on disk); C3 builds that environment on a CPU worker that has
+network and caches it across jobs. `c3env/` is deliberately separate from the repo's own
+`pyproject.toml` because vLLM is linux-only and would break `pip install -e .` on macOS.
+A custom image is not just unnecessary but impossible: **C3 refuses images over ~8 GB** with
+`API error 409 (IMAGE_UNAVAILABLE)` (verified: 7.0 GB submits, 10.3 GB and 14.7 GB do not),
+and vLLM's smallest official image is 10.3 GB. That error code is undocumented and names
+neither size nor image.
+
+**`provider: nextgen` is load-bearing.** nextgen jobs reach huggingface.co (DNS, TCP and HTTPS
+all verified), so weights download in-job and nothing is uploaded. **crusoe jobs have no DNS
+at all** — egress is provider-specific, so never generalise one provider's behaviour. The cost:
+nextgen supports only legacy storage, so **every deploy needs `--storage=legacy`** and there is
+no persistent workspace, meaning weights re-download each run. nextgen is also cheaper
+(£0.95/hr vs £1.42). Pinning crusoe would require staging weights as a data resource and
+running with `HF_HUB_OFFLINE=1`.
+
+**vLLM is pinned to 0.19.1 by the host driver.** nextgen hosts have a CUDA 12.2 driver
+(`found version 12020`). vLLM 0.20.0+ ships torch built for CUDA 13 and dies on load; 0.19.1
+is the newest release whose torch (2.10.0) targets CUDA 12. Check `nvidia-*-cu12` vs `-cu13`
+in `uv.lock` after any bump. vLLM 0.19.1 is API-compatible with `backends.py` (verified by
+introspecting `LLM.chat` and `SamplingParams`).
+
+**Hardware ceiling:** 80 GB is the largest profile and there are **no multi-GPU profiles**, so
+`tensor_parallel_size > 1` is unavailable and Qwen2.5-72B (~145 GB in bf16) cannot run at all.
+32B (65.5 GB) fits an 80 GB card.
+
+C3 cannot pass an environment variable into a job, so `run.sh` selects its config from the
+`ACTIVE_CONFIG` variable in the file. `CONFIG=... c3 deploy` sets it only in the local CLI and
+the job silently falls back to the default.
 
 ## Status
 
-Everything has been validated against the mock backend only; **no real model has been run yet**.
-`configs/smoke.yaml` (8 calls) exists to shake out a C3 job before paying for the 600-call pilot. The likeliest first failure on a real model is replies that aren't a single
+The pipeline runs end to end on real hardware: Qwen2.5-3B-Instruct on an L40S, 8/8 replies
+parsed, results pulled and analysed. The 600-call pilot has **not** been run yet.
+`configs/smoke.yaml` (8 calls) is the shakeout config; `run.sh` points at it by default.
+
+Open experimental problems, all observed in real output, none solved:
+- **Prompt anchoring dominates levels.** With `(e.g., 0, 8, 16)` in the system prompt, 6/8
+  answers were exactly 8 or 16. Removing it swung answers to 5-10000. `quantity_examples` is
+  now used only by the `elicit_reasoning` template, where it is still an anchor.
+- **No sense of scale.** Nothing tells the model how much rice a household eats, so quantities
+  stay physically absurd (12,500 oz = 781 lb) even when within budget. The untried fix is to
+  sell rice in fixed-size bags and ask for a number of bags, restoring discrete units.
+- **Budget arithmetic can force elasticity.** A persona budget that binds on the test product
+  alone yields unit elasticity by construction, so `persona_text` states the budget covers ALL
+  groceries. The low persona still produced exactly constant expenditure ($120 at both prices).
+- **A non-binding budget flattens demand.** At a 0.30 food share the high persona was perfectly
+  flat at 12,500 oz, giving no elasticity; its `budget_fraction` is now 0.12 (Engel's law).
+- `budget_period` must match the turn cadence, which is weekly. The likeliest first failure on a real model is replies that aren't a single
 integer, so check the parse rate that `analyze.py` prints before reading any result.

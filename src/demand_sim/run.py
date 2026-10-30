@@ -18,7 +18,7 @@ import yaml
 
 from .backends import Message, make_backend
 from .config import ExperimentConfig
-from .prompts import ParsedResponse, parse_response, system_prompt, user_prompt
+from .prompts import parse_response, persona_text, system_prompt, user_prompt
 from .trajectories import make_trajectory
 
 
@@ -67,7 +67,7 @@ def build_sessions(cfg: ExperimentConfig) -> list[Session]:
     for s in sessions:
         s.messages.append(
             {"role": "system",
-             "content": system_prompt(cfg.personas[s.persona], cfg.product,
+             "content": system_prompt(persona_text(cfg.personas[s.persona]), cfg.product,
                                       cfg.units, cfg.elicit_reasoning)}
         )
     return sessions
@@ -119,6 +119,9 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> None:
                     "setup": s.setup,
                     "trajectory": s.trajectory,
                     "persona": s.persona,
+                    "annual_income": cfg.personas[s.persona].annual_income,
+                    "budget": round(cfg.personas[s.persona].budget, 2),
+                    "budget_period": cfg.personas[s.persona].budget_period,
                     "trial": s.trial,
                     "turn": t + 1,
                     "price": s.prices[t],

@@ -7,17 +7,32 @@ category: dry pantry staples
 units:
   quantity_unit: ounces
   quantity_aliases: [ounces, ounce, oz]
-  # ANCHORING RISK: these sit next to the decision in the system prompt. Worth a
-  # sensitivity sweep (e.g. "0, 16, 32" or "0, 1, 2") before trusting levels.
-  quantity_examples: "0, 8, 16"
+  # No longer shown in the default system prompt: the 2026-10-30 smoke run answered
+  # exactly 8 or 16 in 6/8 cells, i.e. it echoed these examples. Now used ONLY by the
+  # elicit_reasoning template, where it remains an anchoring risk.
+  quantity_examples: "0, 8, 16"   # elicit_reasoning only; not in the default prompt
   price_phrase: cents per ounce
   price_aliases: [cents, cent]
   # A reply in pounds is converted to ounces and flagged `unit_mismatch`.
   convert_to_quantity: {pounds: 16.0, pound: 16.0, lbs: 16.0, lb: 16.0}
 
+# Monthly grocery budget is derived: annual_income / 12 * budget_fraction.
+# budget_fraction is per-persona. 0.30 for both is a starting point, but Engel's law
+# says the food share falls as income rises, so the high bracket is overstated here:
+# a realistic high-income share is nearer 0.10-0.15. Adjust and re-run to test it.
 personas:
-  low: "low income, must be careful with discretionary spending"
-  high: "high income, discretionary spending poses minimal constraint"
+  low:
+    description: "low income, must be careful with discretionary spending"
+    annual_income: 12000      # -> $231/week income, $69/week groceries
+    budget_fraction: 0.30
+    budget_period: week       # MUST match the turn cadence ("next week")
+  high:
+    description: "high income, discretionary spending poses minimal constraint"
+    annual_income: 200000     # -> $3,846/week income, $462/week groceries
+    # Engel's law: food share falls as income rises. At 0.30 the budget never binds
+    # and the 2026-10-30 run was perfectly FLAT at 12,500 oz, giving no elasticity.
+    budget_fraction: 0.12
+    budget_period: week
 
 # ~6 cents/oz is a normal shelf price, so the grid spans 0.5x to ~1.7x of that,
 # roughly log-spaced to make the constant-elasticity fit well conditioned.
@@ -34,7 +49,7 @@ keep_reasoning_in_history: false
 
 model:
   backend: vllm
-  name: Qwen/Qwen2.5-7B-Instruct
+  name: Qwen/Qwen2.5-3B-Instruct
   temperature: 1.0
   top_p: 1.0
   max_tokens: 16        # raise to ~256 with elicit_reasoning or a thinking model

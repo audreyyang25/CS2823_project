@@ -1,8 +1,9 @@
 import json
 import random
 
-from demand_sim.config import ExperimentConfig, ModelConfig, Units
-from demand_sim.prompts import parse_quantity, parse_response, system_prompt, user_prompt
+from demand_sim.config import ExperimentConfig, ModelConfig, Persona, Units
+from demand_sim.prompts import (parse_quantity, parse_response, persona_text,
+                                 system_prompt, user_prompt)
 from demand_sim.run import build_sessions, run
 from demand_sim.trajectories import make_trajectory
 
@@ -77,11 +78,34 @@ def test_prompts_use_configured_units():
     assert "integer number of ounces" in system_prompt("low income", "rice", UNITS)
 
 
+def test_persona_budget_is_derived_and_covers_all_groceries():
+    low = Persona("low income, must be careful", annual_income=12000,
+                  budget_fraction=0.30, budget_period="month")
+    assert low.budget == 300.0                  # 12000 / 12 * 0.30
+    text = persona_text(low)
+    assert "$12,000" in text and "$300 per month" in text
+
+    # The period must match the turn cadence ("next week"), or a monthly budget is
+    # handed to the model afresh every week.
+    weekly = Persona("low income", annual_income=12000, budget_fraction=0.30)
+    assert weekly.budget_period == "week"
+    assert round(weekly.budget, 2) == 69.23      # 12000 / 52 * 0.30
+    assert "$69 per week" in persona_text(weekly)
+    # The budget must not read as available for the test product alone: a binding
+    # single-good budget forces unit elasticity by arithmetic.
+    assert "ALL of your household groceries" in text
+
+    # budget_fraction is per-persona, so Engel's law can be modelled.
+    high = Persona("high income", annual_income=200000, budget_fraction=0.12,
+                   budget_period="month")
+    assert high.budget == 2000.0
+
+
 def _cfg(**kw):
     kw.setdefault("n_trials", 3)
     return ExperimentConfig(
         product="rice", units=UNITS, prices=PRICES, constant_price=6,
-        personas={"low": "low income", "high": "high income"},
+        personas={"low": Persona("low income", 12000), "high": Persona("high income", 200000)},
         model=ModelConfig(backend="mock"), **kw)
 
 

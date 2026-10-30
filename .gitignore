@@ -4,3 +4,10 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .env
+
+# C3 local checkout sync state: per-machine, never uploaded, must not be committed
+# or copied to another checkout (c3 docs: "Do not edit .c3-runtime-sync-* records
+# yourself"). Deleting these orphans the remote workspace binding.
+.c3-runtime-sync-*
+.c3-runtime/
+job_*/

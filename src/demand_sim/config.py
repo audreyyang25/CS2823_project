@@ -34,6 +34,35 @@ class Units:
 
 
 @dataclass
+class Persona:
+    """A demographic cell. The monthly grocery budget is derived, not hand-written.
+
+    budget_fraction is the share of monthly income allocated to groceries, and it is
+    per-persona so it can differ between income brackets. 0.30 is the current default.
+    Note Engel's law: the food share FALLS as income rises (~30% for low earners,
+    ~10-15% for high earners), so holding 0.30 across both brackets overstates the
+    high-income grocery budget. Set a lower fraction on the high persona to model that.
+
+
+    budget_period must match the turn cadence. Each turn says "next week", so a
+    MONTHLY budget hands the model a full month's money at every weekly visit --
+    the 2026-10-30 run spent $120/week against a $300/month budget. Hence "week".
+    """
+
+    PERIODS_PER_YEAR = {"week": 52.0, "month": 12.0, "year": 1.0}
+
+    description: str
+    annual_income: float
+    budget_fraction: float = 0.30
+    budget_period: str = "week"
+
+    @property
+    def budget(self) -> float:
+        return (self.annual_income / self.PERIODS_PER_YEAR[self.budget_period]
+                * self.budget_fraction)
+
+
+@dataclass
 class ModelConfig:
     backend: str = "vllm"  # "vllm" | "openai" | "mock"
     name: str = "Qwen/Qwen2.5-7B-Instruct"
@@ -56,7 +85,7 @@ class ExperimentConfig:
     product: str = "rice"
     category: str = "dry pantry staples"
     units: Units = field(default_factory=Units)
-    personas: dict[str, str] = field(default_factory=dict)
+    personas: dict[str, Persona] = field(default_factory=dict)
     # Price levels used to build every trajectory. Inflationary = ascending,
     # deflationary = descending, so both visit identical intermediate prices.
     prices: list[float] = field(default_factory=list)
@@ -85,4 +114,5 @@ class ExperimentConfig:
         raw = yaml.safe_load(Path(path).read_text())
         model = ModelConfig(**raw.pop("model", {}))
         units = Units(**raw.pop("units", {}))
-        return cls(model=model, units=units, **raw)
+        personas = {k: Persona(**v) for k, v in (raw.pop("personas", {}) or {}).items()}
+        return cls(model=model, units=units, personas=personas, **raw)
