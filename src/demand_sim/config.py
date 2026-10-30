@@ -9,6 +9,31 @@ import yaml
 
 
 @dataclass
+class Units:
+    """How quantity and price are worded in prompts and recovered from replies.
+
+    The pilot buys rice by weight: quantities are ounces, prices are cents per ounce.
+    Because prices are now bare numbers ("6 cents per ounce") rather than "$6.00",
+    reply parsing has to tell a quantity from a price by the unit word next to it.
+    """
+
+    quantity_unit: str = "ounces"  # how the prompt asks for the amount
+    # Words that mark a number as a quantity, for parsing replies.
+    quantity_aliases: list[str] = field(default_factory=lambda: ["ounces", "ounce", "oz"])
+    # Shown in the system prompt as the answer format. ANCHORING RISK: these example
+    # numbers sit right next to the decision, so treat them as a parameter to sweep.
+    quantity_examples: str = "0, 8, 16"
+    price_phrase: str = "cents per ounce"  # follows the number in the prompt
+    # Words that mark a number as a price, so it is never read as a quantity.
+    price_aliases: list[str] = field(default_factory=lambda: ["cents", "cent"])
+    # Other units a model might answer in, and their size in quantity_unit.
+    # A number in one of these is converted and flagged `unit_mismatch`.
+    convert_to_quantity: dict[str, float] = field(
+        default_factory=lambda: {"pounds": 16.0, "pound": 16.0, "lbs": 16.0, "lb": 16.0}
+    )
+
+
+@dataclass
 class ModelConfig:
     backend: str = "vllm"  # "vllm" | "openai" | "mock"
     name: str = "Qwen/Qwen2.5-7B-Instruct"
@@ -28,8 +53,9 @@ class ModelConfig:
 @dataclass
 class ExperimentConfig:
     name: str = "pilot"
-    product: str = "a Labubu"
-    category: str = "collectible designer toys"
+    product: str = "rice"
+    category: str = "dry pantry staples"
+    units: Units = field(default_factory=Units)
     personas: dict[str, str] = field(default_factory=dict)
     # Price levels used to build every trajectory. Inflationary = ascending,
     # deflationary = descending, so both visit identical intermediate prices.
@@ -58,4 +84,5 @@ class ExperimentConfig:
     def from_yaml(cls, path: str | Path) -> "ExperimentConfig":
         raw = yaml.safe_load(Path(path).read_text())
         model = ModelConfig(**raw.pop("model", {}))
-        return cls(model=model, **raw)
+        units = Units(**raw.pop("units", {}))
+        return cls(model=model, units=units, **raw)

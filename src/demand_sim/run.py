@@ -68,7 +68,7 @@ def build_sessions(cfg: ExperimentConfig) -> list[Session]:
         s.messages.append(
             {"role": "system",
              "content": system_prompt(cfg.personas[s.persona], cfg.product,
-                                      cfg.elicit_reasoning)}
+                                      cfg.units, cfg.elicit_reasoning)}
         )
     return sessions
 
@@ -81,8 +81,10 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> None:
     n_calls = sum(len(s.prices) for s in sessions)
     print(f"{len(sessions)} sessions, {n_calls} generation calls, "
           f"backend={cfg.model.backend}, model={cfg.model.name}")
+    print(f"product={cfg.product!r} in {cfg.units.quantity_unit}, "
+          f"prices={[f'{p:g}' for p in cfg.prices]} {cfg.units.price_phrase}")
 
-    backend = make_backend(cfg.model)
+    backend = make_backend(cfg)
     max_turns = max(len(s.prices) for s in sessions)
 
     # Turns are generated in lockstep: at turn t every still-active session is sent
@@ -94,7 +96,8 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> None:
             for s in active:
                 s.messages.append(
                     {"role": "user",
-                     "content": user_prompt(t + 1, s.prices[t], cfg.product, cfg.category)}
+                     "content": user_prompt(t + 1, s.prices[t], cfg.product,
+                                            cfg.category, cfg.units)}
                 )
             seeds = [cfg.seed * 1_000_003 + i * 101 + t for i, _ in enumerate(active)]
 
@@ -103,7 +106,7 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> None:
             print(f"turn {t + 1}/{max_turns}: {len(active)} calls in {time.time() - start:.1f}s")
 
             for s, reply, seed in zip(active, replies, seeds):
-                parsed = parse_response(reply)
+                parsed = parse_response(reply, cfg.units)
                 # By default only the answer goes back into the context, so the
                 # scratchpad does not accumulate across weeks.
                 s.messages.append({
@@ -121,6 +124,7 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> None:
                     "price": s.prices[t],
                     "prev_price": s.prices[t - 1] if t > 0 else None,
                     "quantity": parsed.quantity,
+                    "quantity_unit": cfg.units.quantity_unit,
                     "parse_ok": parsed.parse_ok,
                     "reasoning": parsed.reasoning,
                     "reasoning_chars": len(parsed.reasoning),
@@ -128,6 +132,7 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> None:
                     "raw_response": parsed.raw,
                     "truncated": parsed.truncated,
                     "quantity_from_reasoning": parsed.quantity_from_reasoning,
+                    "unit_mismatch": parsed.unit_mismatch,
                     "seed": seed,
                     "backend": cfg.model.backend,
                     "model": cfg.model.name,
@@ -152,7 +157,8 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> None:
                 "messages": s.messages,
                 "turns": [
                     {k: r[k] for k in ("turn", "price", "quantity", "reasoning",
-                                       "answer_text", "raw_response", "truncated")}
+                                       "answer_text", "raw_response", "truncated",
+                                       "unit_mismatch")}
                     for r in s.turns
                 ],
             }) + "\n")
@@ -161,8 +167,12 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> None:
     n_bad = sum(not r["parse_ok"] for r in records)
     n_trunc = sum(r["truncated"] for r in records)
     n_cot = sum(r["reasoning_chars"] > 0 for r in records)
+    n_unit = sum(r["unit_mismatch"] for r in records)
     print(f"done; {n_bad}/{n_calls} replies failed to parse, "
           f"{n_cot}/{n_calls} carried reasoning text, {n_trunc} were truncated mid-scratchpad.")
+    if n_unit:
+        print(f"  {n_unit} replies answered in another unit and were converted to "
+              f"{cfg.units.quantity_unit} (flagged unit_mismatch) -- check those raw replies.")
     if cfg.elicit_reasoning and n_trunc:
         print("  raise model.max_tokens: scratchpads are being cut off.")
     print(f"Results in {out_dir}")

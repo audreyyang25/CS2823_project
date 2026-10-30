@@ -1,27 +1,35 @@
-# 2 setups x 4 trajectories x 2 personas, T = 6, N = 10 trials.
-name: pilot
-product: a Labubu
-category: collectible designer toys
+# Rice pilot: 2 setups x 4 trajectories x 2 personas, T = 6 weeks, N = 10 trials.
+# 620 generation calls. Quantities are OUNCES, prices are CENTS PER OUNCE.
+name: rice-pilot
+product: rice
+category: dry pantry staples
+
+units:
+  quantity_unit: ounces
+  quantity_aliases: [ounces, ounce, oz]
+  # ANCHORING RISK: these sit next to the decision in the system prompt. Worth a
+  # sensitivity sweep (e.g. "0, 16, 32" or "0, 1, 2") before trusting levels.
+  quantity_examples: "0, 8, 16"
+  price_phrase: cents per ounce
+  price_aliases: [cents, cent]
+  # A reply in pounds is converted to ounces and flagged `unit_mismatch`.
+  convert_to_quantity: {pounds: 16.0, pound: 16.0, lbs: 16.0, lb: 16.0}
 
 personas:
   low: "low income, must be careful with discretionary spending"
   high: "high income, discretionary spending poses minimal constraint"
 
-# Price levels (USD). Inflationary visits them ascending, deflationary descending,
-# random in a shuffled order; constant repeats `constant_price` (default: median).
-prices: [15, 20, 25, 30, 35, 40]
-constant_price: null
+# ~6 cents/oz is a normal shelf price, so the grid spans 0.5x to ~1.7x of that,
+# roughly log-spaced to make the constant-elasticity fit well conditioned.
+prices: [3, 4, 5, 6, 8, 10]
+constant_price: 6        # the reference price, not the grid median (5.5)
 
 trajectories: [constant, inflationary, deflationary, random]
 setups: [single_turn, multi_turn]
 n_trials: 10
 seed: 0
 
-# Ask the model to reason before answering, and store that reasoning separately.
-# Off keeps the Gui & Toubia (2023) prompt exactly; on appends an 'ANSWER: <int>'
-# instruction and needs a bigger model.max_tokens (~256).
 elicit_reasoning: false
-# Whether a week's reasoning stays in the context the later weeks see.
 keep_reasoning_in_history: false
 
 model:
@@ -33,6 +41,4 @@ model:
   vllm_kwargs:
     max_model_len: 4096
     gpu_memory_utilization: 0.90
-  # For Qwen3-style reasoning models, turn thinking off (and raise max_tokens):
-  # chat_template_kwargs: {enable_thinking: false}
   chat_template_kwargs: {}

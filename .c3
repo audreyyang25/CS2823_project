@@ -4,7 +4,7 @@
 project: llm-demand-curves
 script: run.sh
 hardware: l40           # 48 GB: fine for 7-14B models in bf16; use a100/h100 for ~30B+
-time: "01:00:00"
+time: "02:00:00"        # first run also downloads ~15 GB of weights
 
 docker:
   image: vllm/vllm-openai:v0.10.1.1

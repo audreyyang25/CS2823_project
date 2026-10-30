@@ -1,8 +1,9 @@
 # LLM consumer demand curves
 
-An LLM role-plays a consumer with an income persona and decides how many units of a
-discretionary, storable product (default: a Labubu) to buy at each price. We fit
-demand curves and price elasticities across:
+An LLM role-plays a consumer with an income persona and decides how much of a
+non-perishable, storable product to buy at each price. The pilot buys **rice in ounces
+at prices in cents per ounce** (~6 c/oz is a normal shelf price; the grid spans 3-10).
+We fit demand curves and price elasticities across:
 
 - **Setup:** single-turn (each price in a fresh chat) vs. multi-turn (one chat, "next week…")
 - **Price trajectory:** constant, inflationary (ascending), deflationary (descending), random (shuffled)
@@ -67,6 +68,15 @@ validation): set `model.backend: openai`, `model.base_url`, and `model.api_key_e
 - **Elasticity** comes from `log E[q] = a + ε log P` (Poisson GLM), which handles `q = 0`.
   SEs are clustered by session.
 - `temperature: 1.0` with per-call seeds gives variation across the N trials while staying reproducible.
+- **Units live in `units:`**, not in hard-coded strings, because moving from dollars-per-toy to
+  cents-per-ounce changes prompt wording, reply parsing and the mock's calibration together.
+  `quantity_examples` is shown in the system prompt as the answer format and sits right next to
+  the decision, so it is an anchoring risk worth sweeping.
+- **Cents pricing makes parsing harder than dollars did.** With no `$`, "I'll buy 32 ounces at
+  6 cents" has two bare integers. Extraction therefore prefers, in order: an explicit `ANSWER: n`,
+  a number carrying the quantity unit (`32 ounces`, `32 oz`), a number in a convertible unit
+  (`2 pounds` -> 32, flagged `unit_mismatch`), then the last integer no price word follows.
+  Check the `unit_mismatch` count before trusting quantity levels.
 - **Chain of thought** is always stored apart from the number. `reasoning` holds `<think>`-style
   scratchpads (closed, unclosed, or closing-tag-only) and any prose before an `ANSWER:` line;
   `answer_text` is what remains. `truncated` flags a scratchpad cut off by `max_tokens`, and

@@ -5,7 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 A research experiment, not a product: an LLM role-plays a consumer with an income persona and
-picks a purchase quantity at each price. The code fits demand curves and price elasticities
+picks a purchase quantity at each price. The pilot product is **rice bought in ounces at prices
+in cents per ounce** (reference ~6 c/oz, grid 3-10). The code fits demand curves and price elasticities
 across three axes — single-turn vs. multi-turn, price trajectory (constant / inflationary /
 deflationary / random), and persona (low vs. high income). Prompts follow prompt 2 of
 Gui & Toubia (2023). Changing a prompt or a trajectory changes the experiment, so treat
@@ -62,14 +63,21 @@ pattern exists to break the price/turn correlation that the monotone paths have,
 separates a budget-depletion-over-weeks effect from genuine price response; the `constant`
 pattern measures that drift directly.
 
+**Units are configuration, not string literals** (`config.py:Units`). Switching the product
+changes prompt wording, reply parsing and the mock's calibration in lockstep, so all three read
+from the same `units:` block. Two consequences: `quantity_examples` appears in the system prompt
+as the answer format and is a live anchoring risk (sweep it before trusting quantity *levels*,
+as opposed to elasticities); and because cents prices carry no `$`, a reply like "32 ounces at
+6 cents" holds two bare integers, so extraction prefers an `ANSWER:` line, then a number carrying
+the quantity unit, then a convertible unit (pounds, converted and flagged `unit_mismatch`), then
+the last integer no price word follows. Never reduce this to "last integer wins".
+
 **Chain of thought is stored apart from the decision** (`prompts.py:parse_response`).
 `reasoning` collects `<think>`-style scratchpads (closed, unclosed, or closing-tag-only) plus
 any prose before an `ANSWER:` line; `answer_text` is the remainder and is what gets appended
 to the conversation history. Flags to respect when analyzing: `truncated` (scratchpad cut off
-by `max_tokens`) and `quantity_from_reasoning` (the number had to be salvaged from inside the
-scratchpad — low quality, filter out). Quantity extraction takes the **last** standalone
-integer and skips `$`-prefixed and decimal numbers, so a reply quoting the price back
-("at $27.50 I'd buy 2") scores 2.
+by `max_tokens`), `quantity_from_reasoning` (salvaged from inside the scratchpad — low quality),
+and `unit_mismatch` (answered in pounds and converted).
 
 Two config flags change experimental meaning, not just plumbing:
 `elicit_reasoning` swaps in a prompt asking for reasoning before the integer (a departure from
@@ -99,6 +107,6 @@ uploads and `run.sh` sources — note that this ships the token to C3.
 
 ## Status
 
-First pass. Everything has been validated against the mock backend only; **no real model has
-been run yet**. The likeliest first failure on a real model is replies that aren't a single
+Everything has been validated against the mock backend only; **no real model has been run yet**.
+`configs/smoke.yaml` (8 calls) exists to shake out a C3 job before paying for the 600-call pilot. The likeliest first failure on a real model is replies that aren't a single
 integer, so check the parse rate that `analyze.py` prints before reading any result.

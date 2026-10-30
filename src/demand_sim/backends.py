@@ -10,12 +10,19 @@ from __future__ import annotations
 import math
 import os
 import random
-import re
+import statistics
 from concurrent.futures import ThreadPoolExecutor
 
-from .config import ModelConfig
+from .config import ExperimentConfig
+from .prompts import _unit_re
 
 Message = dict[str, str]
+
+# Synthetic consumer used by MockBackend: quantity bought at the reference price,
+# and the constant elasticity each persona responds with. Deliberately far apart so
+# analyze.py recovering them is a real test, not realistic rice demand.
+MOCK_REF_QUANTITY = {"low": 32.0, "high": 80.0}
+MOCK_ELASTICITY = {"low": -2.0, "high": -0.5}
 
 
 class Backend:
@@ -24,11 +31,11 @@ class Backend:
 
 
 class VLLMBackend(Backend):
-    def __init__(self, cfg: ModelConfig):
+    def __init__(self, cfg: ExperimentConfig):
         from vllm import LLM
 
-        self.cfg = cfg
-        self.llm = LLM(model=cfg.name, **cfg.vllm_kwargs)
+        self.cfg = cfg.model
+        self.llm = LLM(model=self.cfg.name, **self.cfg.vllm_kwargs)
 
     def generate(self, conversations, seeds):
         from vllm import SamplingParams
@@ -52,13 +59,13 @@ class VLLMBackend(Backend):
 
 
 class OpenAIBackend(Backend):
-    def __init__(self, cfg: ModelConfig):
+    def __init__(self, cfg: ExperimentConfig):
         from openai import OpenAI
 
-        self.cfg = cfg
+        self.cfg = cfg.model
         self.client = OpenAI(
-            base_url=cfg.base_url,
-            api_key=os.environ.get(cfg.api_key_env, "EMPTY"),
+            base_url=self.cfg.base_url,
+            api_key=os.environ.get(self.cfg.api_key_env, "EMPTY"),
         )
 
     def _one(self, messages, seed):
@@ -82,41 +89,63 @@ class OpenAIBackend(Backend):
 
 
 class MockBackend(Backend):
-    """Constant-elasticity consumer: E[q] = A * P^eps, eps = -2 (low income) or -0.5 (high)."""
+    """Constant-elasticity consumer: E[q] = q_ref * (P / P_ref) ** eps.
 
-    _price_re = re.compile(r"\$(\d+(?:\.\d+)?)")
+    The reference price is the median configured price level, so the mock recalibrates
+    itself when the price grid changes units (dollars per toy -> cents per ounce).
+    """
 
-    def __init__(self, cfg: ModelConfig):
-        self.cfg = cfg
+    def __init__(self, cfg: ExperimentConfig):
+        self.units = cfg.units
+        self.elicit_reasoning = cfg.elicit_reasoning
+        self.ref_price = statistics.median(cfg.prices) if cfg.prices else 1.0
+        self.price_re = _unit_re(cfg.units.price_aliases)
 
     def generate(self, conversations, seeds):
         replies = []
         for messages, seed in zip(conversations, seeds):
             rng = random.Random(seed)
-            system = messages[0]["content"].lower()
-            low = "low income" in system
-            price = float(self._price_re.findall(messages[-1]["content"])[-1])
-            eps, scale = (-2.0, 2.0 * 20**2) if low else (-0.5, 3.0 * 20**0.5)
-            q = _poisson(rng, scale * price**eps)
-            if "answer:" in system:  # mimic a reasoning model, to exercise the CoT split
-                replies.append(f"<think>At ${price:.2f} with elasticity {eps}, "
-                               f"{q} units feels right.</think>\nANSWER: {q}")
+            persona = "low" if "low income" in messages[0]["content"].lower() else "high"
+            price = float(self.price_re.findall(messages[-1]["content"])[-1])
+            eps = MOCK_ELASTICITY[persona]
+            mean = MOCK_REF_QUANTITY[persona] * (price / self.ref_price) ** eps
+            q = _poisson(rng, mean)
+
+            if self.elicit_reasoning:  # exercise the chain-of-thought split
+                replies.append(
+                    f"<think>At {price:g} {self.units.price_phrase} and elasticity {eps}, "
+                    f"{q} {self.units.quantity_unit} feels right.</think>\nANSWER: {q}"
+                )
             else:
                 replies.append(str(q))
         return replies
 
 
 def _poisson(rng: random.Random, lam: float) -> int:
-    threshold, k, p = math.exp(-lam), 0, 1.0
+    """Knuth's algorithm, chunked so large means do not underflow exp(-lam).
+
+    Valid because Poisson is infinitely divisible: summing draws over chunks of the
+    mean gives a draw from the whole mean.
+    """
+    if lam <= 0:
+        return 0
+    k, left = 0, lam
     while True:
-        p *= rng.random()
-        if p <= threshold:
+        step = min(left, 500.0)
+        threshold, p = math.exp(-step), 1.0
+        while p > threshold:
+            p *= rng.random()
+            k += 1
+        k -= 1
+        left -= step
+        if left <= 0:
             return k
-        k += 1
 
 
-def make_backend(cfg: ModelConfig) -> Backend:
+def make_backend(cfg: ExperimentConfig) -> Backend:
     backends = {"vllm": VLLMBackend, "openai": OpenAIBackend, "mock": MockBackend}
-    if cfg.backend not in backends:
-        raise ValueError(f"unknown backend {cfg.backend!r}; choose from {sorted(backends)}")
-    return backends[cfg.backend](cfg)
+    if cfg.model.backend not in backends:
+        raise ValueError(
+            f"unknown backend {cfg.model.backend!r}; choose from {sorted(backends)}"
+        )
+    return backends[cfg.model.backend](cfg)

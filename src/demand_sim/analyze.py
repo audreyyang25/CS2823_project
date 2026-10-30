@@ -7,7 +7,10 @@ Writes summary.csv, elasticities.csv, arc_elasticities.csv, tests.txt and
 demand_curves.png into the run directory.
 
 Elasticity is estimated with a Poisson GLM, log E[q] = a + eps * log P, so eps is a
-constant price elasticity that handles q = 0 without an ad-hoc log(q + 1).
+constant price elasticity that handles q = 0 without an ad-hoc log(q + 1). The Poisson
+mean is still consistent under overdispersion (likely once quantities are tens of
+ounces rather than single units) because the cluster-robust covariance below does not
+assume var = mean; only a nominal Poisson likelihood ratio would be invalid.
 Standard errors are clustered by chat session, since multi-turn answers within one
 chat are not independent.
 """
@@ -32,6 +35,19 @@ def load(run_dir: Path) -> pd.DataFrame:
     df["condition"] = np.where(df.setup == "single_turn", "single_turn",
                                "multi_turn/" + df.trajectory)
     return df
+
+
+def axis_labels(run_dir: Path) -> tuple[str, str]:
+    """Unit-aware plot labels, read from the config the run saved alongside itself."""
+    import yaml
+
+    cfg_path = run_dir / "config.yaml"
+    if not cfg_path.exists():
+        return "price", "mean quantity"
+    cfg = yaml.safe_load(cfg_path.read_text())
+    units = cfg.get("units") or {}
+    return (f"price ({units.get('price_phrase', 'price')})",
+            f"mean quantity ({units.get('quantity_unit', 'units')})")
 
 
 def poisson_fit(formula: str, data: pd.DataFrame):
@@ -130,7 +146,7 @@ def hypothesis_tests(ok: pd.DataFrame) -> str:
     return "\n".join(out).strip() + "\n"
 
 
-def plot(summary: pd.DataFrame, path: Path) -> None:
+def plot(summary: pd.DataFrame, path: Path, labels: tuple[str, str] = ("price", "mean quantity")) -> None:
     personas = sorted(summary.persona.unique())
     fig, axes = plt.subplots(1, len(personas), figsize=(6 * len(personas), 4.5),
                              sharey=True, squeeze=False)
@@ -140,7 +156,7 @@ def plot(summary: pd.DataFrame, path: Path) -> None:
             se = g.sd_q / np.sqrt(g.n)
             ax.errorbar(g.price, g.mean_q, yerr=se, marker="o", capsize=3, label=cond,
                         linestyle="none" if g.price.nunique() == 1 else "-")
-        ax.set(title=f"persona: {persona}", xlabel="price ($)", ylabel="mean quantity")
+        ax.set(title=f"persona: {persona}", xlabel=labels[0], ylabel=labels[1])
         ax.grid(alpha=0.3)
     axes[0][-1].legend(fontsize=8)
     fig.tight_layout()
@@ -156,12 +172,14 @@ def main() -> None:
     ok = df[df.parse_ok].copy()
     ok["quantity"] = ok.quantity.astype(int)
     print(f"{len(df)} responses, parse rate {df.parse_ok.mean():.1%}")
-    if "reasoning_chars" in df:
-        with_cot = df.reasoning_chars > 0
+    if "reasoning_chars" in df and (with_cot := df.reasoning_chars > 0).any():
         print(f"reasoning text on {with_cot.mean():.1%} of replies "
               f"(mean {df.loc[with_cot, 'reasoning_chars'].mean():.0f} chars); "
               f"{df.truncated.sum()} truncated, "
               f"{df.quantity_from_reasoning.sum()} quantities read out of the scratchpad")
+    if "unit_mismatch" in df and df.unit_mismatch.any():
+        print(f"WARNING: {df.unit_mismatch.sum()} replies were converted from another "
+              f"unit (flagged unit_mismatch); inspect them before trusting levels")
 
     summary = summarize(df)
     summary.to_csv(run_dir / "summary.csv", index=False)
@@ -170,7 +188,7 @@ def main() -> None:
     arc_elasticities(summary).to_csv(run_dir / "arc_elasticities.csv", index=False)
     tests = hypothesis_tests(ok)
     (run_dir / "tests.txt").write_text(tests)
-    plot(summary, run_dir / "demand_curves.png")
+    plot(summary, run_dir / "demand_curves.png", axis_labels(run_dir))
 
     print("\nConstant-elasticity fits (Poisson GLM):")
     print(el.to_string(index=False, float_format="%.3f"))

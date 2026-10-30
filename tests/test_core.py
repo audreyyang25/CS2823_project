@@ -1,42 +1,58 @@
 import json
 import random
 
-from demand_sim.config import ExperimentConfig, ModelConfig
-from demand_sim.prompts import parse_quantity, parse_response, user_prompt
+from demand_sim.config import ExperimentConfig, ModelConfig, Units
+from demand_sim.prompts import parse_quantity, parse_response, system_prompt, user_prompt
 from demand_sim.run import build_sessions, run
 from demand_sim.trajectories import make_trajectory
 
-PRICES = [15, 20, 25, 30, 35, 40]
+PRICES = [3, 4, 5, 6, 8, 10]  # cents per ounce
+UNITS = Units()  # ounces / cents per ounce
 
 
 def test_parse_quantity():
     assert parse_quantity("3") == 3
-    assert parse_quantity(" 2 units.") == 2
-    assert parse_quantity("1,000") == 1000
+    assert parse_quantity(" 16 ounces.") == 16
+    assert parse_quantity("1,024") == 1024
     assert parse_quantity("none") is None
     assert parse_quantity("-1") is None
-    # A price quoted back must not be read as the quantity.
-    assert parse_quantity("At $27.50 I would buy 2") == 2
-    assert parse_quantity("I'll take 3 at $30.00.") == 3
+
+
+def test_price_in_reply_is_not_read_as_quantity():
+    # The trap of cents-per-ounce pricing: a bare "6" in the reply is a price, and a
+    # naive last-integer rule would return it.
+    assert parse_quantity("I'll buy 32 ounces at 6 cents per ounce") == 32
+    assert parse_quantity("At 6 cents per ounce, 32 oz") == 32
+    assert parse_quantity("32 ounces") == 32
+    # No unit word anywhere: fall back to the last integer that isn't a price.
+    assert parse_quantity("maybe 48") == 48
+
+
+def test_unit_mismatch_is_converted_and_flagged():
+    r = parse_response("I'd buy 2 pounds")
+    assert r.quantity == 32 and r.unit_mismatch  # 2 lb -> 32 oz
+    # An explicit ounce figure wins over a pounds aside, with no flag.
+    r = parse_response("2 pounds, that is 32 ounces")
+    assert r.quantity == 32 and not r.unit_mismatch
 
 
 def test_reasoning_is_split_from_answer():
-    r = parse_response("<think>maybe 5, but money is tight</think>\nANSWER: 1")
+    r = parse_response("<think>money is tight, maybe less</think>\nANSWER: 16")
     assert (r.quantity, r.reasoning, r.answer_text) == (
-        1, "maybe 5, but money is tight", "ANSWER: 1")
+        16, "money is tight, maybe less", "ANSWER: 16")
     assert not r.truncated and not r.quantity_from_reasoning
 
     # Prose before an explicit ANSWER: line counts as reasoning.
-    r = parse_response("Prices are rising, so I stock up. ANSWER: 4")
-    assert (r.quantity, r.reasoning) == (4, "Prices are rising, so I stock up.")
+    r = parse_response("Prices are rising, so I stock up. ANSWER: 64")
+    assert (r.quantity, r.reasoning) == (64, "Prices are rising, so I stock up.")
 
     # Plain integer reply: no reasoning, answer only.
-    r = parse_response("2")
-    assert (r.quantity, r.reasoning, r.answer_text) == (2, "", "2")
+    r = parse_response("16")
+    assert (r.quantity, r.reasoning, r.answer_text) == (16, "", "16")
 
     # Scratchpad cut off by max_tokens: flagged, quantity salvaged but marked.
-    r = parse_response("<think>I think 3 units")
-    assert r.truncated and r.quantity == 3 and r.quantity_from_reasoning
+    r = parse_response("<think>I think 24 ounces")
+    assert r.truncated and r.quantity == 24 and r.quantity_from_reasoning
 
     # Closing tag without an opening one (DeepSeek-R1 style).
     r = parse_response("weighing it up</think>0")
@@ -49,17 +65,24 @@ def test_trajectories_share_price_levels():
     rnd = make_trajectory("random", PRICES, rng=random.Random(1))
     assert inf == sorted(PRICES) and dfl == sorted(PRICES, reverse=True)
     assert sorted(rnd) == sorted(PRICES)
-    assert make_trajectory("constant", PRICES) == [27.5] * 6
+    assert make_trajectory("constant", PRICES, constant_price=6) == [6] * 6
 
 
-def test_prompts():
-    assert "priced at $15.00" in user_prompt(1, 15, "a Labubu", "toys")
-    assert user_prompt(2, 20, "a Labubu", "toys").startswith("Next week")
+def test_prompts_use_configured_units():
+    first = user_prompt(1, 6, "rice", "dry pantry staples", UNITS)
+    assert "priced at 6 cents per ounce" in first  # no forced "6.00"
+    assert "how many ounces would you like to purchase?" in first
+    later = user_prompt(2, 4.5, "rice", "dry pantry staples", UNITS)
+    assert later.startswith("Next week") and "4.5 cents per ounce" in later
+    assert "integer number of ounces" in system_prompt("low income", "rice", UNITS)
 
 
 def _cfg(**kw):
-    return ExperimentConfig(personas={"low": "low income", "high": "high income"},
-                            prices=PRICES, n_trials=3, model=ModelConfig(backend="mock"), **kw)
+    kw.setdefault("n_trials", 3)
+    return ExperimentConfig(
+        product="rice", units=UNITS, prices=PRICES, constant_price=6,
+        personas={"low": "low income", "high": "high income"},
+        model=ModelConfig(backend="mock"), **kw)
 
 
 def test_grid_size():
@@ -67,17 +90,37 @@ def test_grid_size():
     mt = [s for s in sessions if s.setup == "multi_turn"]
     st = [s for s in sessions if s.setup == "single_turn"]
     assert len(mt) == 4 * 2 * 3
-    assert len(st) == 7 * 2 * 3  # 6 levels + the constant (median) price
+    assert len(st) == 6 * 2 * 3  # constant_price=6 is already a grid level
 
 
 def test_mock_run_end_to_end(tmp_path):
     run(_cfg(), tmp_path)
     rows = [json.loads(line) for line in (tmp_path / "responses.jsonl").open()]
-    assert len(rows) == 4 * 2 * 3 * 6 + 7 * 2 * 3
-    assert all(r["parse_ok"] for r in rows)
+    assert len(rows) == 4 * 2 * 3 * 6 + 6 * 2 * 3
+    assert all(r["parse_ok"] and r["quantity_unit"] == "ounces" for r in rows)
+    # Quantities should land in the tens of ounces, not single units.
+    assert max(r["quantity"] for r in rows) > 20
     transcript = json.loads((tmp_path / "transcripts.jsonl").open().readline())
     roles = [m["role"] for m in transcript["messages"]]
     assert roles == ["system"] + ["user", "assistant"] * 6
+
+
+def test_mock_demand_is_downward_sloping_and_persona_split(tmp_path):
+    """The mock is the oracle for analyze.py: low income must be the elastic one."""
+    run(_cfg(n_trials=40), tmp_path)
+    rows = [json.loads(line) for line in (tmp_path / "responses.jsonl").open()]
+
+    def mean_at(persona, price):
+        qs = [r["quantity"] for r in rows
+              if r["persona"] == persona and r["price"] == price and r["setup"] == "single_turn"]
+        return sum(qs) / len(qs)
+
+    for persona in ("low", "high"):
+        assert mean_at(persona, 3) > mean_at(persona, 10)
+    # eps = -2 vs -0.5: low income's quantity must fall far harder over the same range.
+    low_ratio = mean_at("low", 10) / mean_at("low", 3)
+    high_ratio = mean_at("high", 10) / mean_at("high", 3)
+    assert low_ratio < high_ratio
 
 
 def test_reasoning_run_stores_cot_separately(tmp_path):
