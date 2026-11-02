@@ -1,0 +1,29 @@
+# Smoke run against the Harvard HUIT OpenAI gateway (8 calls). The key comes from
+# OPENAI_API_KEY and is also sent in the "api-key" header the gateway requires.
+name: rice-smoke-huit
+product: rice
+category: dry pantry staples
+
+units:
+  quantity_unit: ounces
+  quantity_examples: "0, 8, 16"
+  price_phrase: cents per ounce
+
+personas:
+  low: "low income, must be careful with discretionary spending"
+  high: "high income, discretionary spending poses minimal constraint"
+
+prices: [4, 8]
+constant_price: 6
+trajectories: [inflationary]
+setups: [single_turn, multi_turn]
+n_trials: 1
+seed: 0
+
+model:
+  backend: openai
+  name: gpt-4o-mini
+  base_url: https://go.apis.huit.harvard.edu/ais-openai-direct-comdev/v2/
+  api_key_header: api-key
+  temperature: 1.0
+  max_tokens: 16

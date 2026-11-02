@@ -63,9 +63,12 @@ class OpenAIBackend(Backend):
         from openai import OpenAI
 
         self.cfg = cfg.model
+        api_key = os.environ.get(self.cfg.api_key_env, "EMPTY")
+        headers = {self.cfg.api_key_header: api_key} if self.cfg.api_key_header else None
         self.client = OpenAI(
             base_url=self.cfg.base_url,
-            api_key=os.environ.get(self.cfg.api_key_env, "EMPTY"),
+            api_key=api_key,
+            default_headers=headers,
         )
 
     def _one(self, messages, seed):

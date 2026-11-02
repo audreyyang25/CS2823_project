@@ -47,6 +47,8 @@ class ModelConfig:
     # openai-backend only
     base_url: str | None = None
     api_key_env: str = "OPENAI_API_KEY"
+    # Also send the key in this header, for gateways that want one (e.g. HUIT's "api-key")
+    api_key_header: str | None = None
     max_concurrency: int = 16
 
 

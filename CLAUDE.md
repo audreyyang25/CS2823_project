@@ -110,3 +110,14 @@ uploads and `run.sh` sources — note that this ships the token to C3.
 Everything has been validated against the mock backend only; **no real model has been run yet**.
 `configs/smoke.yaml` (8 calls) exists to shake out a C3 job before paying for the 600-call pilot. The likeliest first failure on a real model is replies that aren't a single
 integer, so check the parse rate that `analyze.py` prints before reading any result.
+
+## TODO
+
+- **Try prompting without `quantity_examples`** to remove the anchoring risk. Right now
+  "(e.g., 0, 8, 16, ...)" in the system prompt (and "ANSWER: 16" in reasoning mode) is the
+  only concrete quantity the model sees, and it may pull answers toward 0/8/16 or multiples
+  of 8. The trade-off: without the examples the model may follow the format worse (prose,
+  pounds, ranges), so compare parse rate and `unit_mismatch` count alongside the quantity
+  distribution and fitted ε. This is a prompt change, so run it as its own arm and don't
+  compare it silently with runs that had the examples. Today an empty string would leave
+  "(e.g., , ...)" in the prompt, so the template needs to drop the clause when it's empty.
