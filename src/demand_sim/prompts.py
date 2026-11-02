@@ -5,13 +5,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .config import Units
+from .config import Persona, Units
 
 SYSTEM_TEMPLATE = (
     "You, AI, are a consumer with persona: {persona}. "
     "Your task is to act as a customer buying product {product}. "
-    "Return only your decision as a single integer number of {quantity_unit} to buy "
-    "(e.g., {quantity_examples}, ...)."
+    "Return only your decision as a single integer number of {quantity_unit} to buy."
 )
 
 # Opt-in replacement (cfg.elicit_reasoning). Deviates from Gui and Toubia (2023),
@@ -37,6 +36,21 @@ LATER_TURN_TEMPLATE = (
 )
 
 
+def persona_text(persona: Persona) -> str:
+    """Persona description plus its derived budget.
+
+    The budget is stated as covering ALL household groceries on purpose. Saying it is
+    available for the product under test would make the budget constraint binding on a
+    single good, which forces unit elasticity by arithmetic and would measure the
+    prompt rather than the model.
+    """
+    return (
+        f"{persona.description}. Your annual income is ${persona.annual_income:,.0f}, "
+        f"giving you about ${persona.budget:,.0f} per {persona.budget_period} that must "
+        f"cover ALL of your household groceries, not just this one product"
+    )
+
+
 def format_price(price: float) -> str:
     """6.0 -> '6', 4.5 -> '4.5'. Cents read oddly with forced decimals."""
     return f"{price:g}"
@@ -52,8 +66,7 @@ def system_prompt(
             quantity_unit=units.quantity_unit, first_example=example,
         )
     return SYSTEM_TEMPLATE.format(
-        persona=persona, product=product,
-        quantity_unit=units.quantity_unit, quantity_examples=units.quantity_examples,
+        persona=persona, product=product, quantity_unit=units.quantity_unit,
     )
 
 

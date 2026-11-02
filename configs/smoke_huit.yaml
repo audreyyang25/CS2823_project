@@ -6,12 +6,26 @@ category: dry pantry staples
 
 units:
   quantity_unit: ounces
-  quantity_examples: "0, 8, 16"
+  quantity_examples: "0, 8, 16"   # elicit_reasoning only; not in the default prompt
   price_phrase: cents per ounce
 
+# Monthly grocery budget is derived: annual_income / 12 * budget_fraction.
+# budget_fraction is per-persona. 0.30 for both is a starting point, but Engel's law
+# says the food share falls as income rises, so the high bracket is overstated here:
+# a realistic high-income share is nearer 0.10-0.15. Adjust and re-run to test it.
 personas:
-  low: "low income, must be careful with discretionary spending"
-  high: "high income, discretionary spending poses minimal constraint"
+  low:
+    description: "low income, must be careful with discretionary spending"
+    annual_income: 12000      # -> $231/week income, $69/week groceries
+    budget_fraction: 0.30
+    budget_period: week       # MUST match the turn cadence ("next week")
+  high:
+    description: "high income, discretionary spending poses minimal constraint"
+    annual_income: 200000     # -> $3,846/week income, $462/week groceries
+    # Engel's law: food share falls as income rises. At 0.30 the budget never binds
+    # and the 2026-10-30 run was perfectly FLAT at 12,500 oz, giving no elasticity.
+    budget_fraction: 0.12
+    budget_period: week
 
 prices: [4, 8]
 constant_price: 6

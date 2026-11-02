@@ -4,8 +4,15 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-CONFIG="${CONFIG:-configs/pilot.yaml}"
+# Which config the C3 job runs. This MUST be set here, in the file, because C3 has
+# no way to pass an environment variable into a job: `CONFIG=... c3 deploy` only sets
+# it in the local CLI process, and the job would silently fall back to the default.
+# The CONFIG override below applies to local runs only.
+ACTIVE_CONFIG="configs/smoke.yaml"   # <-- change to configs/pilot.yaml for the full run
+
+CONFIG="${CONFIG:-$ACTIVE_CONFIG}"
 OUT_ROOT="${C3_ARTIFACTS_DIR:-results}"
+echo "config: $CONFIG"
 
 # C3 uploads .env but does not load it; source it if present (e.g. HF_TOKEN for gated models).
 if [[ -f .env ]]; then set -a; source .env; set +a; fi
@@ -13,8 +20,15 @@ if [[ -f .env ]]; then set -a; source .env; set +a; fi
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
 nvidia-smi || true
 
-# The vLLM image does not guarantee pyyaml; install it only if missing.
-python3 -c "import yaml" 2>/dev/null || pip install --no-cache-dir pyyaml
+# Outbound network is PROVIDER-SPECIFIC, verified by probe on 2026-10-30:
+#   nextgen: DNS, TCP and HTTPS to huggingface.co all work -> weights download in-job
+#   crusoe:  DNS resolution fails entirely -> nothing can be fetched
+# So .c3 pins provider: nextgen. If you ever switch provider, re-test egress first:
+# on crusoe the model download will fail and the job will burn its time limit retrying.
+# nextgen requires --storage=legacy, which gives no persistence between jobs, so the
+# weights are re-downloaded every run (~6 GB for 3B) and the HF cache is left at its
+# default under the temporary $HOME. Don't point it at /workspace expecting a cache:
+# under legacy the workspace is a per-job upload, not a persistent filesystem.
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT="$OUT_ROOT/$(basename "$CONFIG" .yaml)-$STAMP"

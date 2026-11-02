@@ -1,11 +1,22 @@
-# C3 batch job: runs the experiment grid with offline vLLM on one GPU.
-#   c3 deploy -f        # submit and stream logs
-#   c3 pull <job-id>    # download results (everything written to $C3_ARTIFACTS_DIR)
+# C3 batch job: runs the experiment grid with offline-batched vLLM on one GPU.
+#   c3 deploy -f --storage=legacy     # submit and stream logs (legacy is REQUIRED, see below)
+#   c3 pull <job-id>                  # download results from $C3_ARTIFACTS_DIR
+#
+# No docker: block. python: mode builds c3env/uv.lock (vLLM 0.32 + torch 2.13) on a
+# C3 CPU worker and caches it, so nothing is built or downloaded locally. A custom
+# image is also impossible here: vLLM's official image is 10.3 GB and C3 refuses
+# images over ~8 GB with API error 409 (IMAGE_UNAVAILABLE).
+#
+# provider: nextgen is load-bearing, not a price optimisation. Probed 2026-10-30:
+# nextgen jobs reach huggingface.co (so weights download in-job); crusoe jobs have
+# no DNS at all. nextgen also happens to be cheaper: £0.95/hr vs £1.42 on crusoe.
+# Trade-off: nextgen supports only legacy storage, so every deploy needs
+# --storage=legacy and there is no persistent workspace to cache weights between jobs.
 project: llm-demand-curves
 script: run.sh
-hardware: l40           # 48 GB: fine for 7-14B models in bf16; use a100/h100 for ~30B+
-time: "02:00:00"        # first run also downloads ~15 GB of weights
+hardware: l40           # 48 GB VRAM; fits Qwen2.5 up to ~14B in bf16
+time: "02:00:00"
+provider: nextgen
 
-docker:
-  image: vllm/vllm-openai:v0.10.1.1
-  requires_accelerator: cuda
+python:
+  project: ./c3env

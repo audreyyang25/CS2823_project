@@ -11,10 +11,15 @@ We fit demand curves and price elasticities across:
 
 Prompts follow prompt 2 of Gui & Toubia (2023); see `src/demand_sim/prompts.py`.
 
+**Status:** the pipeline runs end to end on C3 (Qwen2.5-3B-Instruct on an L40S, 8/8 replies
+parsed). The 600-call pilot has not been run. Open experimental problems — prompt anchoring,
+the model's missing sense of scale, and budgets that either force or flatten elasticity — are
+listed with evidence at the end of `CLAUDE.md`.
+
 ## Layout
 
 ```
-configs/pilot.yaml        experiment grid + model settings
+configs/pilot.yaml        full grid (600 calls); configs/smoke.yaml is an 8-call shakeout
 src/demand_sim/
   prompts.py              system/user templates, integer parsing
   trajectories.py         price paths
@@ -22,6 +27,7 @@ src/demand_sim/
   run.py                  builds sessions, runs turns in lockstep batches, writes JSONL
   analyze.py              Poisson-GLM elasticities, arc elasticities, hypothesis tests, plots
 run.sh, .c3               C3 batch job entry point / config
+c3env/                    pyproject.toml + uv.lock for the environment C3 builds
 ```
 
 ## Running
@@ -34,15 +40,31 @@ python -m demand_sim.run --config configs/pilot.yaml --out results/mock --backen
 python -m demand_sim.analyze results/mock
 ```
 
-**On C3 (vLLM on one L40):**
+**On C3 (vLLM on one L40S):**
 ```bash
-c3 deploy -f                 # submits run.sh inside the vllm/vllm-openai image
-c3 pull <job-id>             # results land under <config-name>-<timestamp>/
-python -m demand_sim.analyze <pulled-dir>/pilot-<timestamp>
+c3 deploy -f --storage=legacy        # --storage=legacy is REQUIRED (see below)
+c3 pull <job-id>
+python -m demand_sim.analyze <job-id>/artifacts/<config-name>-<timestamp>
 ```
-To change the model without editing the config, set `MODEL=...` in `run.sh`, or edit
-`model.name` in the YAML. Gated models (e.g. Llama) need `HF_TOKEN` in a `.env` file. C3 uploads
-it and `run.sh` sources it, but note that this sends the token to C3.
+
+vLLM still does the inference, but it is installed by C3's `python:` mode from
+`c3env/uv.lock` — there is no Docker image, and no virtualenv to create locally. C3 builds
+that environment on a CPU worker that has network and caches it between jobs.
+
+Three C3 facts that are not in its docs and were established by probe; `CLAUDE.md` has the
+full detail and the evidence:
+
+- **`--storage=legacy` on every deploy.** `.c3` pins `provider: nextgen`, the provider whose
+  jobs can reach huggingface.co, and nextgen supports only legacy storage. Without the flag
+  the deploy is refused.
+- **Which config runs is set in `run.sh`**, via `ACTIVE_CONFIG`. C3 cannot pass an environment
+  variable into a job, so `CONFIG=... c3 deploy` sets it only in your local shell and the job
+  falls back to the default. `MODEL=...` is likewise a local-run override only.
+- **vLLM is pinned to 0.19.1** because the hosts have a CUDA 12.2 driver; 0.20.0+ ships a
+  CUDA 13 torch that fails to load.
+
+Gated models (e.g. Llama) need `HF_TOKEN` in a `.env` file. C3 uploads it and `run.sh` sources
+it, but note that this sends the token to C3.
 
 **Against an OpenAI-compatible server** (e.g. `vllm serve`, or a frontier API for final
 validation): set `model.backend: openai`, `model.base_url`, and `model.api_key_env`.
@@ -68,10 +90,19 @@ validation): set `model.backend: openai`, `model.base_url`, and `model.api_key_e
 - **Elasticity** comes from `log E[q] = a + ε log P` (Poisson GLM), which handles `q = 0`.
   SEs are clustered by session.
 - `temperature: 1.0` with per-call seeds gives variation across the N trials while staying reproducible.
+- **Personas carry a derived budget**, not hand-written text: `annual_income / periods_per_year
+  * budget_fraction`. `budget_period` must match the turn cadence (weekly), or a monthly budget
+  is handed to the model afresh every week. `budget_fraction` is per-persona so Engel's law can
+  be modelled — and it decides whether the constraint binds at all: at 0.30 the high persona
+  was perfectly flat and yielded no elasticity, so it is now 0.12. The prompt says the budget
+  covers ALL groceries, because a budget binding on the test product alone forces unit
+  elasticity by arithmetic.
 - **Units live in `units:`**, not in hard-coded strings, because moving from dollars-per-toy to
   cents-per-ounce changes prompt wording, reply parsing and the mock's calibration together.
-  `quantity_examples` is shown in the system prompt as the answer format and sits right next to
-  the decision, so it is an anchoring risk worth sweeping.
+  `quantity_examples` used to appear in the system prompt as the answer format and **dominated
+  the results** — with `(e.g., 0, 8, 16)`, 6/8 smoke replies were exactly 8 or 16. It has been
+  removed from the default prompt and now feeds only the `elicit_reasoning` template, where it
+  remains an anchor.
 - **Cents pricing makes parsing harder than dollars did.** With no `$`, "I'll buy 32 ounces at
   6 cents" has two bare integers. Extraction therefore prefers, in order: an explicit `ANSWER: n`,
   a number carrying the quantity unit (`32 ounces`, `32 oz`), a number in a convertible unit
@@ -87,5 +118,3 @@ validation): set `model.backend: openai`, `model.base_url`, and `model.api_key_e
   `model.name` at a thinking model. Either way `keep_reasoning_in_history: false` drops the
   scratchpad from the context the later weeks see, so the multi-turn history stays comparable
   to a non-reasoning run; set it true to study reasoning that compounds across weeks.
-- Quantity parsing takes the **last** standalone integer, ignoring `$`-prefixed and decimal
-  numbers, so a model that quotes the price back ("at $27.50 I'd buy 2") still scores 2.

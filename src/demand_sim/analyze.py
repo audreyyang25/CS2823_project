@@ -50,10 +50,27 @@ def axis_labels(run_dir: Path) -> tuple[str, str]:
             f"mean quantity ({units.get('quantity_unit', 'units')})")
 
 
+MIN_OBS, MIN_CLUSTERS, MIN_PRICES = 6, 3, 3
+
+
 def poisson_fit(formula: str, data: pd.DataFrame):
-    return smf.poisson(formula, data).fit(
-        disp=False, cov_type="cluster", cov_kwds={"groups": pd.factorize(data.session_id)[0]}
-    )
+    """Cluster-robust Poisson fit, or None when the cell cannot support one.
+
+    A saturated cell (as many parameters as points) gives perfect separation, and
+    cluster-robust SEs need more clusters than parameters, so a 2-point smoke cell
+    raises inside statsmodels. Returning None lets callers skip rather than crash.
+    """
+    groups = pd.factorize(data.session_id)[0]
+    if (len(data) < MIN_OBS or data.price.nunique() < 2
+            or len(set(groups)) < MIN_CLUSTERS):
+        return None
+    try:
+        return smf.poisson(formula, data).fit(
+            disp=False, cov_type="cluster", cov_kwds={"groups": groups}
+        )
+    except Exception as exc:  # singular covariance, non-convergence
+        print(f"  [skipped fit: {type(exc).__name__}] {formula}")
+        return None
 
 
 def summarize(df: pd.DataFrame) -> pd.DataFrame:
@@ -67,9 +84,11 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
 def elasticities(ok: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for (cond, persona), g in ok.groupby(["condition", "persona"]):
-        if g.price.nunique() < 2 or g.quantity.sum() == 0:
-            continue  # constant trajectory: no price variation to fit
+        if g.price.nunique() < MIN_PRICES or g.quantity.sum() == 0:
+            continue  # constant trajectory, or too few price levels to fit a slope
         res = poisson_fit("quantity ~ np.log(price)", g)
+        if res is None:
+            continue
         eps, se = res.params["np.log(price)"], res.bse["np.log(price)"]
         rows.append({"condition": cond, "persona": persona, "elasticity": eps, "se": se,
                      "ci_low": eps - 1.96 * se, "ci_high": eps + 1.96 * se,
@@ -94,8 +113,10 @@ def arc_elasticities(summary: pd.DataFrame) -> pd.DataFrame:
 def hypothesis_tests(ok: pd.DataFrame) -> str:
     out = []
 
-    def section(title, res=None, terms=()):
+    def section(title, res=None, terms=(), sentinel=object()):
         out.append(f"\n== {title} ==")
+        if res is None and sentinel is not None:
+            out.append("  (insufficient data for a cluster-robust fit)")
         if res is not None:
             table = pd.DataFrame({"coef": res.params, "se": res.bse, "p": res.pvalues})
             out.append(table.loc[[t for t in table.index if any(k in t for k in terms)]]
@@ -105,7 +126,7 @@ def hypothesis_tests(ok: pd.DataFrame) -> str:
 
     # H1: does multi-turn history make demand more price-sensitive than single-turn?
     for persona, g in varying.groupby("persona"):
-        if g.setup.nunique() == 2:
+        if g.setup.nunique() == 2 and g.price.nunique() >= 2:
             res = poisson_fit("quantity ~ np.log(price) * C(setup, Treatment('single_turn'))", g)
             section(f"H1 single vs multi-turn elasticity [{persona}] "
                     "(interaction < 0 => multi-turn more elastic)", res, ["log(price)"])
