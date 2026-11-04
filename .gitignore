@@ -1,4 +1,5 @@
-results/
+results/*
+!results/pilot-huit/
 .venv/
 __pycache__/
 *.egg-info/
