@@ -50,6 +50,11 @@ full GPU batching. Consequences worth remembering:
 - **Seeds and random shuffles are keyed on session identity** (`stable_int`), never on grid
   position, so resuming or raising `n_trials` leaves existing trials bit-identical. Keep it
   that way: an order-dependent RNG would silently reshuffle trials already collected.
+- **Random trajectories are paired across personas** (`paired_random`, default on): the
+  shuffle key omits the persona, so `mt-random-low-k` and `mt-random-high-k` see one order.
+  Runs saved before 2026-11-04 (`results/pilot-huit`, `results/pilot-qwen-*`) are unpaired;
+  their `config.yaml` lacks the key, and resuming one keeps it unpaired automatically.
+  Don't compare paired vs unpaired runs' random condition trial-by-trial.
 
 **Backends are interchangeable behind `generate(conversations, seeds)`** (`backends.py`):
 `vllm` (offline batch on the local GPU — what runs on C3), `openai` (any compatible endpoint,
@@ -177,9 +182,3 @@ Check the parse rate that `analyze.py` prints before reading any result.
   "(e.g., ANSWER: 16)". Removing it is a prompt change, so run it as its own arm and compare
   parse rate, `unit_mismatch` count, the quantity distribution and fitted ε against runs
   that had it.
-- **Give low and high income the same random trajectory per trial.** `build_sessions` keys
-  the shuffle on `(seed, trajectory, persona, trial)`, so `mt-random-low-k` and
-  `mt-random-high-k` see different orders and persona comparisons in the random condition
-  carry order noise. Drop `persona` from that `stable_int` key to pair them. This changes
-  the trajectories, so it needs a fresh `--out` (resume will refuse existing random rows on
-  the price check); `results/pilot-huit` (100 trials, gpt-4o-mini) used unpaired draws.

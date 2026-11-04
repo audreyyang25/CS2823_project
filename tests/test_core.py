@@ -254,3 +254,27 @@ def test_resume_from_another_directory_like_c3(tmp_path):
     run(_cfg(n_trials=4), fresh)
     assert _rows(job2) == _rows(fresh)
     assert not seed_from(staged, job2)  # never clobbers a run already in --out
+
+
+def test_random_trajectories_are_paired_across_personas():
+    def orders(cfg):
+        return {(s.persona, s.trial): s.prices for s in build_sessions(cfg)
+                if s.trajectory == "random"}
+    paired = orders(_cfg(n_trials=5))
+    assert all(paired[("low", k)] == paired[("high", k)] for k in range(5))
+    assert len({tuple(paired[("low", k)]) for k in range(5)}) > 1  # still varies by trial
+    unpaired = orders(_cfg(n_trials=5, paired_random=False))
+    assert any(unpaired[("low", k)] != unpaired[("high", k)] for k in range(5))
+
+
+def test_run_saved_before_pairing_resumes_unpaired(tmp_path):
+    import yaml
+    old, fresh = tmp_path / "old", tmp_path / "fresh"
+    run(_cfg(n_trials=2, paired_random=False), old)
+    saved = yaml.safe_load((old / "config.yaml").read_text())
+    del saved["paired_random"]  # what a pre-pairing config.yaml looks like
+    (old / "config.yaml").write_text(yaml.safe_dump(saved, sort_keys=False))
+
+    assert run(_cfg(n_trials=4), old) == 0  # default config, yet extends cleanly
+    run(_cfg(n_trials=4, paired_random=False), fresh)
+    assert _rows(old) == _rows(fresh)

@@ -102,6 +102,11 @@ class ExperimentConfig:
     setups: list[str] = field(default_factory=lambda: ["single_turn", "multi_turn"])
     n_trials: int = 10
     seed: int = 0
+    # Random trajectories: give low and high income the SAME shuffle for a given trial
+    # (mt-random-low-k and mt-random-high-k see one order), so persona comparisons in
+    # the random condition are paired rather than carrying order noise. Runs saved
+    # before this option existed were unpaired; resuming one keeps it unpaired.
+    paired_random: bool = True
     # Ask for brief reasoning before the integer. Off by default to stay faithful to
     # Gui and Toubia (2023); needs a larger model.max_tokens when on.
     elicit_reasoning: bool = False

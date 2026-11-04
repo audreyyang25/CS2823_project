@@ -72,8 +72,10 @@ def build_sessions(cfg: ExperimentConfig) -> list[Session]:
         for traj in cfg.trajectories:
             for persona_key in cfg.personas:
                 for trial in range(cfg.n_trials):
-                    rng = random.Random(stable_int(cfg.seed, "trajectory", traj,
-                                                   persona_key, trial))
+                    # Paired: the key omits the persona, so both personas draw the
+                    # same order for trial k. Unpaired is the pre-2026-11-04 scheme.
+                    key = (traj, trial) if cfg.paired_random else (traj, persona_key, trial)
+                    rng = random.Random(stable_int(cfg.seed, "trajectory", *key))
                     prices = make_trajectory(traj, cfg.prices, cfg.constant_price, rng)
                     sessions.append(
                         Session(f"mt-{traj}-{persona_key}-{trial}", "multi_turn", traj,
@@ -243,6 +245,12 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> int:
 
     if cfg_path.exists() and resp_path.exists():
         saved = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        if "paired_random" not in saved:
+            # Saved before pairing existed, so its random trajectories are unpaired.
+            # Keep them unpaired, or every saved random row would fail the price check.
+            print("note: this run predates paired_random; continuing it unpaired")
+            saved["paired_random"] = False
+            cfg = dataclasses.replace(cfg, paired_random=False)
         diffs = config_differences(saved, dataclasses.asdict(cfg))
         if diffs:
             raise RuntimeError(
