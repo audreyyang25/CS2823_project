@@ -2,7 +2,8 @@
 #   c3 deploy -f --storage=legacy     # submit and stream logs (legacy is REQUIRED, see below)
 #   c3 pull <job-id>                  # download results from $C3_ARTIFACTS_DIR
 #
-# No docker: block. python: mode builds c3env/uv.lock (vLLM 0.32 + torch 2.13) on a
+# No docker: block. python: mode builds c3env/uv.lock (vLLM 0.19.1 + torch 2.10.0,
+# the newest pair built for CUDA 12 -- see c3env/pyproject.toml) on a
 # C3 CPU worker and caches it, so nothing is built or downloaded locally. A custom
 # image is also impossible here: vLLM's official image is 10.3 GB and C3 refuses
 # images over ~8 GB with API error 409 (IMAGE_UNAVAILABLE).

@@ -8,11 +8,21 @@ cd "$(dirname "$0")"
 # no way to pass an environment variable into a job: `CONFIG=... c3 deploy` only sets
 # it in the local CLI process, and the job would silently fall back to the default.
 # The CONFIG override below applies to local runs only.
-ACTIVE_CONFIG="configs/smoke.yaml"   # <-- change to configs/pilot.yaml for the full run
+ACTIVE_CONFIG="configs/pilot.yaml"   # <-- configs/smoke.yaml for a tiny shakeout
+
+# Model-size ladder, smallest first, all in one job so the container and environment
+# overhead is paid once. Each size runs in its OWN python process (vLLM does not
+# reliably free VRAM in-process) and gets its OWN output and resume directory --
+# run.py refuses to combine rows from two different models in one directory, which is
+# the right behaviour but means the per-model path below is load-bearing, not cosmetic.
+# 48 GB L40 ceiling in bf16: 3B (6 GB), 7B (15 GB), 14B (30 GB) fit; 32B (66 GB) does not.
+ACTIVE_MODELS="Qwen/Qwen2.5-3B-Instruct Qwen/Qwen2.5-7B-Instruct Qwen/Qwen2.5-14B-Instruct"
 
 CONFIG="${CONFIG:-$ACTIVE_CONFIG}"
+MODELS="${MODEL:-$ACTIVE_MODELS}"   # MODEL=... runs a single size locally
 OUT_ROOT="${C3_ARTIFACTS_DIR:-results}"
 echo "config: $CONFIG"
+echo "models: $MODELS"
 
 # C3 uploads .env but does not load it; source it if present (e.g. HF_TOKEN for gated models).
 if [[ -f .env ]]; then set -a; source .env; set +a; fi
@@ -32,16 +42,49 @@ nvidia-smi || true
 
 # RESUMING / EXTENDING ON C3. A job starts with no storage from earlier jobs (legacy
 # storage), so the previous job's results must travel up with the repo: after
-# `c3 pull`, copy that job's run folder to c3_resume/<config name>/ (e.g.
-# c3_resume/pilot/responses.jsonl) and deploy again. The job copies it into its
-# artifacts dir and makes only the missing calls; raise n_trials in the config to
-# extend. With no c3_resume/<config name>/ the job starts from scratch. The output
-# folder name carries no timestamp, so every job of one config pulls to the same name.
+# `c3 pull`, copy that job's run folder to c3_resume/<config name>/ and deploy again,
+# keeping the per-model subfolders, e.g.
+#   c3_resume/pilot/Qwen-Qwen2.5-3B-Instruct/responses.jsonl
+# The job copies each into its artifacts dir and makes only the missing calls; raise
+# n_trials in the config to extend (n_trials is a plumbing key, so existing rows are
+# reused rather than resampled). With no c3_resume/<config name>/<model>/ that size
+# starts from scratch. The output folder carries no timestamp, so every job of one
+# config pulls to the same name.
 NAME="$(basename "$CONFIG" .yaml)"
-OUT="$OUT_ROOT/$NAME"
-RESUME="c3_resume/$NAME"
-if [[ -f "$RESUME/responses.jsonl" ]]; then
-  echo "resuming from $RESUME ($(wc -l < "$RESUME/responses.jsonl") saved replies)"
+HF_CACHE="${HF_HOME:-$HOME/.cache/huggingface}"
+
+# Sizes are attempted in order and one failure does NOT abort the ladder, so an
+# out-of-memory 14B still leaves complete 3B and 7B runs. run.py exits 1 if any call
+# is still missing, so `incomplete` below covers both a crash and a partial run; the
+# artifacts dir is flushed per reply either way, so partial results survive.
+incomplete=""
+for model in $MODELS; do
+  slug="${model//\//-}"
+  OUT="$OUT_ROOT/$NAME/$slug"
+  RESUME="c3_resume/$NAME/$slug"
+  echo "=================== $model ==================="
+  if [[ -f "$RESUME/responses.jsonl" ]]; then
+    echo "resuming from $RESUME ($(wc -l < "$RESUME/responses.jsonl") saved replies)"
+  fi
+  if python3 -m demand_sim.run --config "$CONFIG" --out "$OUT" \
+       --resume-from "$RESUME" --model "$model"; then
+    echo "=== $model COMPLETE ==="
+  else
+    echo "=== $model INCOMPLETE (see above) ==="
+    incomplete="$incomplete $model"
+  fi
+  # The ladder is ~51 GB of weights and legacy storage caches nothing between jobs,
+  # so free each download before the next, larger, size. Guarded to the C3 job: on a
+  # local machine this would delete a real, useful HuggingFace cache.
+  if [[ -n "${C3_ARTIFACTS_DIR:-}" ]]; then
+    rm -rf "$HF_CACHE/hub" 2>/dev/null || true
+  fi
+done
+
+echo
+echo "results under $OUT_ROOT/$NAME:"
+ls -1 "$OUT_ROOT/$NAME" 2>/dev/null || echo "  (none written)"
+if [[ -n "$incomplete" ]]; then
+  echo "INCOMPLETE models:$incomplete"
+  exit 1
 fi
-# run.py exits 1 if any call is still missing; the artifacts dir is written as it goes.
-python3 -m demand_sim.run --config "$CONFIG" --out "$OUT" --resume-from "$RESUME"   ${MODEL:+--model "$MODEL"}
