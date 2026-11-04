@@ -1,5 +1,10 @@
+# Scratch runs are ignored; a kept run is un-ignored by name so the paper's inputs
+# (responses.jsonl, transcripts.jsonl and the analysis outputs) are version controlled.
 results/*
 !results/pilot-huit/
+!results/pilot-qwen-3b/
+!results/pilot-qwen-7b/
+!results/pilot-qwen-14b/
 .venv/
 __pycache__/
 *.egg-info/
