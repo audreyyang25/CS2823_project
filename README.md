@@ -137,7 +137,8 @@ validation): set `model.backend: openai`, `model.base_url`, and `model.api_key_e
   arrives; **row order is by turn, completion order within a turn**; key on `session_id` + `turn`.
 - `transcripts.jsonl`: one line per session — the `messages` the model actually saw, plus a
   `turns` list giving each week split into price / reasoning / answer / quantity
-- after `analyze`: `summary.csv`, `elasticities.csv`, `arc_elasticities.csv`, `tests.txt`, `demand_curves.png`
+- after `analyze`: `summary.csv`, `elasticities.csv`, `arc_elasticities.csv`, `tests.txt`, `demand_curves.png` (personas on one shared y scale) and
+  `demand_curves_own_y.png` (each persona's y-axis fitted to its own data)
 
 ## Design notes
 

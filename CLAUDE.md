@@ -177,3 +177,9 @@ Check the parse rate that `analyze.py` prints before reading any result.
   "(e.g., ANSWER: 16)". Removing it is a prompt change, so run it as its own arm and compare
   parse rate, `unit_mismatch` count, the quantity distribution and fitted ε against runs
   that had it.
+- **Give low and high income the same random trajectory per trial.** `build_sessions` keys
+  the shuffle on `(seed, trajectory, persona, trial)`, so `mt-random-low-k` and
+  `mt-random-high-k` see different orders and persona comparisons in the random condition
+  carry order noise. Drop `persona` from that `stable_int` key to pair them. This changes
+  the trajectories, so it needs a fresh `--out` (resume will refuse existing random rows on
+  the price check); `results/pilot-huit` (100 trials, gpt-4o-mini) used unpaired draws.

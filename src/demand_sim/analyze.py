@@ -167,10 +167,14 @@ def hypothesis_tests(ok: pd.DataFrame) -> str:
     return "\n".join(out).strip() + "\n"
 
 
-def plot(summary: pd.DataFrame, path: Path, labels: tuple[str, str] = ("price", "mean quantity")) -> None:
+def plot(summary: pd.DataFrame, path: Path, labels: tuple[str, str] = ("price", "mean quantity"),
+         sharey: bool = True) -> None:
+    """One panel per persona. sharey=True puts personas on one y scale, so levels compare
+    directly; sharey=False fits each panel's y-axis to its own data, so the shape of a
+    persona whose quantities are much smaller is not flattened against the other's."""
     personas = sorted(summary.persona.unique())
     fig, axes = plt.subplots(1, len(personas), figsize=(6 * len(personas), 4.5),
-                             sharey=True, squeeze=False)
+                             sharey=sharey, squeeze=False)
     for ax, persona in zip(axes[0], personas):
         for cond, g in summary[summary.persona == persona].groupby("condition"):
             g = g.sort_values("price")
@@ -209,7 +213,9 @@ def main() -> None:
     arc_elasticities(summary).to_csv(run_dir / "arc_elasticities.csv", index=False)
     tests = hypothesis_tests(ok)
     (run_dir / "tests.txt").write_text(tests)
-    plot(summary, run_dir / "demand_curves.png", axis_labels(run_dir))
+    labels = axis_labels(run_dir)
+    plot(summary, run_dir / "demand_curves.png", labels, sharey=True)
+    plot(summary, run_dir / "demand_curves_own_y.png", labels, sharey=False)
 
     print("\nConstant-elasticity fits (Poisson GLM):")
     print(el.to_string(index=False, float_format="%.3f"))
