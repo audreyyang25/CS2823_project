@@ -1,0 +1,2 @@
+# run.sh executes on C3 (Linux); CRLF from core.autocrlf would break bash.
+*.sh text eol=lf
