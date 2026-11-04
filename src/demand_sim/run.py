@@ -2,14 +2,27 @@
 
 Usage:
     python -m demand_sim.run --config configs/pilot.yaml --out results/pilot
+
+Re-running the same command into the same --out directory RESUMES it: every reply is
+saved the moment it arrives, and only the calls not yet in responses.jsonl are made.
+Pass a larger --n-trials (or raise n_trials in the config) to EXTEND a finished run
+with more trials; the existing trials are reused exactly and only the new ones run.
+
+--resume-from DIR starts a NEW --out directory from an earlier run's saved rows. That is
+how C3 resumes: a job has no storage from earlier jobs, so run.sh points this at the
+previous job's results, uploaded with the repo, and writes into $C3_ARTIFACTS_DIR.
 """
 
 from __future__ import annotations
 
 import argparse
 import dataclasses
+import hashlib
 import json
+import os
 import random
+import shutil
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,6 +33,11 @@ from .backends import Message, make_backend
 from .config import ExperimentConfig
 from .prompts import parse_response, persona_text, system_prompt, user_prompt
 from .trajectories import make_trajectory
+
+# Config keys that may differ between the original run and a resume/extension
+# without changing the experiment. Everything else must match exactly, so that
+# rows from two invocations can never silently mix two different experiments.
+PLUMBING_KEYS = {"n_trials", "model.max_concurrency", "model.max_retries", "model.timeout"}
 
 
 @dataclass
@@ -36,14 +54,26 @@ class Session:
     turns: list[dict] = field(default_factory=list)  # per-turn parsed records
 
 
+def stable_int(*parts) -> int:
+    """A 31-bit integer determined only by `parts`, identical across processes.
+
+    Seeds and random trajectories are keyed on a session's identity rather than its
+    position in the grid. Otherwise raising n_trials would reshuffle the existing
+    trials and a resumed run would resample them with different seeds.
+    """
+    digest = hashlib.sha256(":".join(map(str, parts)).encode()).digest()
+    return int.from_bytes(digest[:4], "big") >> 1
+
+
 def build_sessions(cfg: ExperimentConfig) -> list[Session]:
-    rng = random.Random(cfg.seed)
     sessions: list[Session] = []
 
     if "multi_turn" in cfg.setups:
         for traj in cfg.trajectories:
             for persona_key in cfg.personas:
                 for trial in range(cfg.n_trials):
+                    rng = random.Random(stable_int(cfg.seed, "trajectory", traj,
+                                                   persona_key, trial))
                     prices = make_trajectory(traj, cfg.prices, cfg.constant_price, rng)
                     sessions.append(
                         Session(f"mt-{traj}-{persona_key}-{trial}", "multi_turn", traj,
@@ -73,82 +103,212 @@ def build_sessions(cfg: ExperimentConfig) -> list[Session]:
     return sessions
 
 
-def run(cfg: ExperimentConfig, out_dir: Path) -> None:
+def turn_seed(cfg: ExperimentConfig, session: Session, turn: int) -> int:
+    return stable_int(cfg.seed, session.session_id, turn)
+
+
+def _flatten(d: dict, prefix: str = "") -> dict:
+    out = {}
+    for k, v in d.items():
+        if isinstance(v, dict) and v:
+            out.update(_flatten(v, f"{prefix}{k}."))
+        else:
+            out[f"{prefix}{k}"] = v
+    return out
+
+
+def config_differences(saved: dict, current: dict) -> list[str]:
+    """Experiment-relevant keys whose values differ between two config dicts."""
+    a, b = _flatten(saved), _flatten(current)
+    return [f"{k}: {a.get(k)!r} (saved) vs {b.get(k)!r} (now)"
+            for k in sorted(set(a) | set(b))
+            if k not in PLUMBING_KEYS and a.get(k) != b.get(k)]
+
+
+def _user_message(cfg: ExperimentConfig, s: Session, t: int) -> Message:
+    """`t` is 0-indexed."""
+    return {"role": "user",
+            "content": user_prompt(t + 1, s.prices[t], cfg.product, cfg.category, cfg.units)}
+
+
+def _assistant_message(cfg: ExperimentConfig, raw: str, answer_text: str) -> Message:
+    # By default only the answer goes back into the context, so the scratchpad does
+    # not accumulate across weeks.
+    return {"role": "assistant",
+            "content": raw if cfg.keep_reasoning_in_history else (answer_text or raw)}
+
+
+def _make_row(cfg: ExperimentConfig, s: Session, t: int, parsed, seed: int) -> dict:
+    persona = cfg.personas[s.persona]
+    return {
+        "session_id": s.session_id,
+        "setup": s.setup,
+        "trajectory": s.trajectory,
+        "persona": s.persona,
+        "annual_income": persona.annual_income,
+        "budget": round(persona.budget, 2),
+        "budget_period": persona.budget_period,
+        "trial": s.trial,
+        "turn": t + 1,
+        "price": s.prices[t],
+        "prev_price": s.prices[t - 1] if t > 0 else None,
+        "quantity": parsed.quantity,
+        "quantity_unit": cfg.units.quantity_unit,
+        "parse_ok": parsed.parse_ok,
+        "reasoning": parsed.reasoning,
+        "reasoning_chars": len(parsed.reasoning),
+        "answer_text": parsed.answer_text,
+        "raw_response": parsed.raw,
+        "truncated": parsed.truncated,
+        "quantity_from_reasoning": parsed.quantity_from_reasoning,
+        "unit_mismatch": parsed.unit_mismatch,
+        "seed": seed,
+        "backend": cfg.model.backend,
+        "model": cfg.model.name,
+        "temperature": cfg.model.temperature,
+        "elicit_reasoning": cfg.elicit_reasoning,
+    }
+
+
+def _load_rows(path: Path) -> list[dict]:
+    """Rows already saved, minus a final line torn by an interruption mid-write.
+
+    The file is rewritten without the torn line so new rows append cleanly.
+    """
+    if not path.exists():
+        return []
+    rows, torn = [], False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            torn = True
+    if torn:
+        tmp = path.with_suffix(".jsonl.tmp")
+        tmp.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        os.replace(tmp, path)
+    return rows
+
+
+def _restore(cfg: ExperimentConfig, sessions: list[Session], rows: list[dict]) -> None:
+    """Replay saved rows into the sessions so they continue exactly where they stopped."""
+    by_id = {s.session_id: s for s in sessions}
+    saved: dict[str, dict[int, dict]] = {}
+    for r in rows:
+        saved.setdefault(r["session_id"], {}).setdefault(r["turn"], r)  # first copy wins
+    unknown = sorted(set(saved) - set(by_id))
+    if unknown:
+        raise RuntimeError(f"{len(unknown)} saved sessions are not in this grid "
+                           f"(e.g. {unknown[0]}); use a fresh --out directory")
+    for sid, turns in saved.items():
+        s = by_id[sid]
+        for t in range(len(s.prices)):
+            r = turns.get(t + 1)
+            if r is None:
+                break
+            if r["price"] != s.prices[t]:
+                raise RuntimeError(
+                    f"{sid} turn {t + 1} was run at price {r['price']} but this grid has "
+                    f"{s.prices[t]} (made by an older version?); use a fresh --out directory")
+            s.messages.append(_user_message(cfg, s, t))
+            s.messages.append(_assistant_message(cfg, r["raw_response"], r["answer_text"]))
+            s.turns.append(r)
+
+
+def seed_from(src: Path, out_dir: Path) -> bool:
+    """Copy an earlier run's rows and config into an empty `out_dir` to resume from.
+
+    Only responses.jsonl and config.yaml are needed; transcripts are rebuilt. Returns
+    False (and copies nothing) when `src` holds no run, or `out_dir` already has one,
+    in which case the run in `out_dir` is the one resumed.
+    """
+    if not (src / "responses.jsonl").exists():
+        return False
+    if (out_dir / "responses.jsonl").exists():
+        print(f"--resume-from ignored: {out_dir} already holds a run, resuming that instead")
+        return False
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "config.yaml").write_text(yaml.safe_dump(dataclasses.asdict(cfg), sort_keys=False))
+    for name in ("responses.jsonl", "config.yaml"):
+        shutil.copyfile(src / name, out_dir / name)
+    print(f"seeded {out_dir} from {src}")
+    return True
+
+
+def run(cfg: ExperimentConfig, out_dir: Path) -> int:
+    """Run (or resume, or extend) the grid in `out_dir`. Returns calls still missing."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cfg_path, resp_path = out_dir / "config.yaml", out_dir / "responses.jsonl"
+
+    if cfg_path.exists() and resp_path.exists():
+        saved = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        diffs = config_differences(saved, dataclasses.asdict(cfg))
+        if diffs:
+            raise RuntimeError(
+                f"{out_dir} holds a run with a different config, so its rows cannot be "
+                "combined with this one. Use a fresh --out directory, or restore:\n  "
+                + "\n  ".join(diffs))
+        # An output directory only ever grows: never drop trials already collected.
+        cfg = dataclasses.replace(cfg, n_trials=max(cfg.n_trials, saved.get("n_trials", 0)))
+    cfg_path.write_text(yaml.safe_dump(dataclasses.asdict(cfg), sort_keys=False),
+                        encoding="utf-8")
 
     sessions = build_sessions(cfg)
+    _restore(cfg, sessions, _load_rows(resp_path))
     n_calls = sum(len(s.prices) for s in sessions)
-    print(f"{len(sessions)} sessions, {n_calls} generation calls, "
+    n_done = sum(len(s.turns) for s in sessions)
+    print(f"{len(sessions)} sessions ({cfg.n_trials} trials), {n_calls} generation calls, "
           f"backend={cfg.model.backend}, model={cfg.model.name}")
     print(f"product={cfg.product!r} in {cfg.units.quantity_unit}, "
           f"prices={[f'{p:g}' for p in cfg.prices]} {cfg.units.price_phrase}")
+    if n_done:
+        print(f"resuming: {n_done}/{n_calls} calls already saved, {n_calls - n_done} to go")
 
-    backend = make_backend(cfg)
     max_turns = max(len(s.prices) for s in sessions)
+    backend = make_backend(cfg) if n_done < n_calls else None
+    n_failed = 0
 
-    # Turns are generated in lockstep: at turn t every still-active session is sent
+    # Turns are generated in lockstep: at turn t every session due for turn t is sent
     # to the backend as one batch, so multi-turn histories are built sequentially
-    # while each turn still gets full GPU batching.
-    with open(out_dir / "responses.jsonl", "w") as f:
-        for t in range(max_turns):
-            active = [s for s in sessions if len(s.prices) > t]
+    # while each turn still gets full GPU batching. Each reply is written and flushed
+    # as soon as it arrives, so an interruption loses only the calls in flight.
+    with open(resp_path, "a", encoding="utf-8") as f:
+        for t in range(max_turns if backend else 0):
+            # len(turns) == t: due for this turn. Sessions further ahead were restored
+            # from disk; sessions behind failed an earlier turn and wait for a rerun.
+            active = [s for s in sessions if len(s.prices) > t and len(s.turns) == t]
+            if not active:
+                continue
             for s in active:
-                s.messages.append(
-                    {"role": "user",
-                     "content": user_prompt(t + 1, s.prices[t], cfg.product,
-                                            cfg.category, cfg.units)}
-                )
-            seeds = [cfg.seed * 1_000_003 + i * 101 + t for i, _ in enumerate(active)]
+                s.messages.append(_user_message(cfg, s, t))
+            seeds = [turn_seed(cfg, s, t + 1) for s in active]
 
-            start = time.time()
-            replies = backend.generate([s.messages for s in active], seeds)
-            print(f"turn {t + 1}/{max_turns}: {len(active)} calls in {time.time() - start:.1f}s")
-
-            for s, reply, seed in zip(active, replies, seeds):
+            start, errors = time.time(), []
+            for i, reply in backend.generate_stream([s.messages for s in active], seeds):
+                s = active[i]
+                if isinstance(reply, Exception):
+                    errors.append(reply)
+                    s.messages.pop()  # leave the session as it was, ready for a rerun
+                    continue
                 parsed = parse_response(reply, cfg.units)
-                # By default only the answer goes back into the context, so the
-                # scratchpad does not accumulate across weeks.
-                s.messages.append({
-                    "role": "assistant",
-                    "content": parsed.raw if cfg.keep_reasoning_in_history
-                    else (parsed.answer_text or parsed.raw),
-                })
-                row = {
-                    "session_id": s.session_id,
-                    "setup": s.setup,
-                    "trajectory": s.trajectory,
-                    "persona": s.persona,
-                    "annual_income": cfg.personas[s.persona].annual_income,
-                    "budget": round(cfg.personas[s.persona].budget, 2),
-                    "budget_period": cfg.personas[s.persona].budget_period,
-                    "trial": s.trial,
-                    "turn": t + 1,
-                    "price": s.prices[t],
-                    "prev_price": s.prices[t - 1] if t > 0 else None,
-                    "quantity": parsed.quantity,
-                    "quantity_unit": cfg.units.quantity_unit,
-                    "parse_ok": parsed.parse_ok,
-                    "reasoning": parsed.reasoning,
-                    "reasoning_chars": len(parsed.reasoning),
-                    "answer_text": parsed.answer_text,
-                    "raw_response": parsed.raw,
-                    "truncated": parsed.truncated,
-                    "quantity_from_reasoning": parsed.quantity_from_reasoning,
-                    "unit_mismatch": parsed.unit_mismatch,
-                    "seed": seed,
-                    "backend": cfg.model.backend,
-                    "model": cfg.model.name,
-                    "temperature": cfg.model.temperature,
-                    "elicit_reasoning": cfg.elicit_reasoning,
-                }
+                s.messages.append(_assistant_message(cfg, parsed.raw, parsed.answer_text))
+                row = _make_row(cfg, s, t, parsed, seeds[i])
                 s.turns.append(row)
                 f.write(json.dumps(row) + "\n")
-            f.flush()
+                f.flush()
+            print(f"turn {t + 1}/{max_turns}: {len(active) - len(errors)}/{len(active)} "
+                  f"calls in {time.time() - start:.1f}s")
+            if errors:
+                print(f"  {len(errors)} calls failed after retries, e.g. "
+                      f"{type(errors[0]).__name__}: {errors[0]}")
+                if len(errors) == len(active):  # nothing works (bad key, wrong model...)
+                    raise errors[0]
+                n_failed += len(errors)
 
     # One line per session: the chat as the model saw it, plus each turn split into
-    # price / reasoning / answer / quantity.
-    with open(out_dir / "transcripts.jsonl", "w") as f:
+    # price / reasoning / answer / quantity. Rewritten in full on every invocation.
+    with open(out_dir / "transcripts.jsonl", "w", encoding="utf-8") as f:
         for s in sessions:
             f.write(json.dumps({
                 "session_id": s.session_id,
@@ -157,6 +317,7 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> None:
                 "persona": s.persona,
                 "trial": s.trial,
                 "prices": s.prices,
+                "complete": len(s.turns) == len(s.prices),
                 "messages": s.messages,
                 "turns": [
                     {k: r[k] for k in ("turn", "price", "quantity", "reasoning",
@@ -167,26 +328,36 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> None:
             }) + "\n")
 
     records = [r for s in sessions for r in s.turns]
+    n_missing = n_calls - len(records)
     n_bad = sum(not r["parse_ok"] for r in records)
     n_trunc = sum(r["truncated"] for r in records)
     n_cot = sum(r["reasoning_chars"] > 0 for r in records)
     n_unit = sum(r["unit_mismatch"] for r in records)
-    print(f"done; {n_bad}/{n_calls} replies failed to parse, "
-          f"{n_cot}/{n_calls} carried reasoning text, {n_trunc} were truncated mid-scratchpad.")
+    print(f"done; {n_bad}/{len(records)} replies failed to parse, "
+          f"{n_cot}/{len(records)} carried reasoning text, {n_trunc} were truncated mid-scratchpad.")
     if n_unit:
         print(f"  {n_unit} replies answered in another unit and were converted to "
               f"{cfg.units.quantity_unit} (flagged unit_mismatch) -- check those raw replies.")
     if cfg.elicit_reasoning and n_trunc:
         print("  raise model.max_tokens: scratchpads are being cut off.")
+    if n_missing:
+        print(f"INCOMPLETE: {n_missing}/{n_calls} calls missing ({n_failed} failed this time). "
+              "Rerun the same command to fill them in.")
     print(f"Results in {out_dir}")
+    return n_missing
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--config", required=True)
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--out", required=True,
+                        help="output directory; an existing run there is resumed/extended")
     parser.add_argument("--backend", help="override model.backend (e.g. mock)")
     parser.add_argument("--model", help="override model.name")
+    parser.add_argument("--n-trials", type=int, help="override n_trials (e.g. to extend a run)")
+    parser.add_argument("--resume-from", type=Path,
+                        help="earlier run directory to continue from (skipped if it has no run)")
     args = parser.parse_args()
 
     cfg = ExperimentConfig.from_yaml(args.config)
@@ -194,9 +365,13 @@ def main() -> None:
         cfg.model.backend = args.backend
     if args.model:
         cfg.model.name = args.model
+    if args.n_trials:
+        cfg.n_trials = args.n_trials
     if cfg.model.backend == "mock":
         cfg.model.name = "mock"  # never label synthetic data with a real model name
-    run(cfg, Path(args.out))
+    if args.resume_from:
+        seed_from(args.resume_from, Path(args.out))
+    sys.exit(1 if run(cfg, Path(args.out)) else 0)
 
 
 if __name__ == "__main__":

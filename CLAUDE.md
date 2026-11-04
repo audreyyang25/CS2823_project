@@ -36,12 +36,20 @@ c3 deploy -f && c3 pull <job-id>
 **`run.py` drives everything in lockstep by turn, not by session.** At turn *t*, every
 still-active session gets its next user message appended, and all of them go to the backend
 as one batch. Multi-turn histories therefore build up sequentially while each turn still gets
-full GPU batching. Two consequences worth remembering:
+full GPU batching. Consequences worth remembering:
 
-- `responses.jsonl` is ordered by turn (all turn 1, then all turn 2, …) with sessions
-  interleaved. Key on `session_id` + `turn`; never assume adjacency.
-- `transcripts.jsonl` is one line per session, written at the end, holding both the
-  `messages` the model saw and a `turns` list with each week already parsed.
+- `responses.jsonl` is appended one row per reply, flushed as it arrives, ordered by turn
+  but in completion order within a turn. Key on `session_id` + `turn`; never assume adjacency.
+- `transcripts.jsonl` is one line per session, rewritten at the end of every invocation,
+  holding both the `messages` the model saw and a `turns` list with each week already parsed.
+- **An output directory is resumable and extendable.** Re-running into the same `--out`
+  replays the saved rows into each session's history and makes only the missing calls; a
+  larger `--n-trials` adds trials. A call that fails after `model.max_retries` is skipped
+  and left for the rerun. It refuses if the config differs in anything but `PLUMBING_KEYS`
+  (`run.py`), so two experiments can never mix in one directory.
+- **Seeds and random shuffles are keyed on session identity** (`stable_int`), never on grid
+  position, so resuming or raising `n_trials` leaves existing trials bit-identical. Keep it
+  that way: an order-dependent RNG would silently reshuffle trials already collected.
 
 **Backends are interchangeable behind `generate(conversations, seeds)`** (`backends.py`):
 `vllm` (offline batch on the local GPU — what runs on C3), `openai` (any compatible endpoint,
@@ -54,7 +62,7 @@ mistaken for real model output.
 **Grid construction is asymmetric on purpose** (`build_sessions`). Multi-turn enumerates
 trajectory × persona × trial. Single-turn has no history, so the trajectory it "came from" is
 meaningless; it enumerates each distinct price level × persona × trial instead. The pilot grid
-is therefore 620 calls, not the 960 a naive 2×4×2×T×N count suggests.
+is therefore 600 calls (constant_price 6 is already a grid level, so it adds no single-turn cell), not the 960 a naive 2×4×2×T×N count suggests.
 
 **Trajectories deliberately share identical price levels** — inflationary is ascending,
 deflationary descending, random a shuffle. That is what makes the path-dependence test
@@ -127,6 +135,14 @@ introspecting `LLM.chat` and `SamplingParams`).
 **Hardware ceiling:** 80 GB is the largest profile and there are **no multi-GPU profiles**, so
 `tensor_parallel_size > 1` is unavailable and Qwen2.5-72B (~145 GB in bf16) cannot run at all.
 32B (65.5 GB) fits an 80 GB card.
+
+**Resuming on C3 goes through the upload.** Legacy storage keeps nothing between jobs, so
+`run.sh` passes `--resume-from c3_resume/<config-name>`, a folder the user stages from the
+last `c3 pull`, and writes to `$C3_ARTIFACTS_DIR/<config-name>` (no timestamp). It is
+deliberately not in `.gitignore` or `.c3ignore`: whether C3's upload honours `.gitignore`
+is unverified, and ignoring it would silently start every job from scratch. Also
+unverified: whether `$C3_ARTIFACTS_DIR` is collected when a job is killed at its `time:`
+limit (rows are flushed as written, so a partial run survives if it is).
 
 C3 cannot pass an environment variable into a job, so `run.sh` selects its config from the
 `ACTIVE_CONFIG` variable in the file. `CONFIG=... c3 deploy` sets it only in the local CLI and

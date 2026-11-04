@@ -32,6 +32,51 @@ c3env/                    pyproject.toml + uv.lock for the environment C3 builds
 
 ## Running
 
+### Full 10-trial pilot: exact commands
+
+Both run the same 600-call grid: 6 prices x 2 personas x 10 trials single-turn (120 calls)
+plus 4 trajectories x 2 personas x 10 trials x 6 weeks multi-turn (480 calls).
+
+**A. OpenAI models via the Harvard HUIT gateway (`configs/pilot_huit.yaml`, gpt-4o-mini),
+from the repo root in PowerShell:**
+```powershell
+pip install -e ".[openai,analysis,dev]"
+
+# Load the key from .env.local (or: $env:OPENAI_API_KEY = "<your key>")
+Get-Content .env.local | Where-Object { $_ -match '^OPENAI_API_KEY=' } |
+  ForEach-Object { $env:OPENAI_API_KEY = ($_ -split '=', 2)[1].Trim() }
+
+# 1. Smoke test first (8 calls): check the replies parse
+python -m demand_sim.run --config configs/smoke_huit.yaml --out results/smoke-huit
+python -m demand_sim.analyze results/smoke-huit
+
+# 2. Full pilot (600 calls, ~1 min, a few cents)
+python -m demand_sim.run --config configs/pilot_huit.yaml --out results/pilot-huit
+python -m demand_sim.analyze results/pilot-huit
+```
+If step 2 is interrupted or ends `INCOMPLETE`, run the same command again; it finishes
+only the missing calls. To try another model, change `model.name` in `pilot_huit.yaml`
+**and** use a new `--out` folder (a folder refuses a changed config).
+
+**B. Qwen2.5-3B-Instruct with vLLM on C3 (`configs/pilot.yaml`):**
+```powershell
+# 1. In run.sh, change the ACTIVE_CONFIG line to:
+#      ACTIVE_CONFIG="configs/pilot.yaml"
+#    (C3 cannot receive env vars, so this edit is the only way to pick the config.)
+
+# 2. Make sure no old results get uploaded, so the job starts from scratch
+Remove-Item -Recurse -Force c3_resume/pilot -ErrorAction SilentlyContinue
+
+# 3. Submit, wait for it to finish, and download the results
+c3 deploy -f --storage=legacy
+c3 pull <job-id>
+
+# 4. Analyse
+python -m demand_sim.analyze <job-id>/artifacts/pilot
+```
+If the job fails partway, resume it: `Copy-Item -Recurse -Force <job-id>/artifacts/pilot
+c3_resume/pilot`, deploy again, pull the new job, and analyse its `artifacts/pilot`.
+
 **Locally, no GPU (mock consumer, checks the pipeline):**
 ```bash
 pip install -e ".[analysis,dev]"
@@ -40,12 +85,28 @@ python -m demand_sim.run --config configs/pilot.yaml --out results/mock --backen
 python -m demand_sim.analyze results/mock
 ```
 
+**Interrupted, or want more trials?** Rerun the same command with the same `--out`. Saved
+replies are kept and only missing calls are made; `--n-trials 100` extends a 10-trial run
+to 100 (the original 10 are reused unchanged). A different config into the same directory
+is refused.
+
 **On C3 (vLLM on one L40S):**
 ```bash
 c3 deploy -f --storage=legacy        # --storage=legacy is REQUIRED (see below)
 c3 pull <job-id>
-python -m demand_sim.analyze <job-id>/artifacts/<config-name>-<timestamp>
+python -m demand_sim.analyze <job-id>/artifacts/<config-name>
 ```
+
+**Resuming or extending on C3.** A job keeps nothing from earlier jobs, so the earlier
+results have to be uploaded with the repo. Copy the pulled run folder to
+`c3_resume/<config-name>/` and deploy again; the job starts from it and makes only the
+missing calls. To add trials, raise `n_trials` in the config as well. Each pull then holds
+the full combined run, so replace `c3_resume/<config-name>/` with the newest pull every time.
+```powershell
+Copy-Item -Recurse -Force <job-id>/artifacts/pilot c3_resume/pilot
+c3 deploy -f --storage=legacy
+```
+Delete `c3_resume/<config-name>/` to start that config from scratch.
 
 vLLM still does the inference, but it is installed by C3's `python:` mode from
 `c3env/uv.lock` — there is no Docker image, and no virtualenv to create locally. C3 builds
@@ -72,8 +133,8 @@ validation): set `model.backend: openai`, `model.base_url`, and `model.api_key_e
 ## Outputs (per run directory)
 
 - `responses.jsonl`: one row per (session, turn), with price, prev_price, parsed `quantity`,
-  `reasoning`, `answer_text`, `raw_response`, `truncated`, and seed. **Row order is by turn**
-  (all turn 1, then all turn 2, …), with sessions interleaved; key on `session_id` + `turn`.
+  `reasoning`, `answer_text`, `raw_response`, `truncated`, and seed. Written as each reply
+  arrives; **row order is by turn, completion order within a turn**; key on `session_id` + `turn`.
 - `transcripts.jsonl`: one line per session — the `messages` the model actually saw, plus a
   `turns` list giving each week split into price / reasoning / answer / quantity
 - after `analyze`: `summary.csv`, `elasticities.csv`, `arc_elasticities.csv`, `tests.txt`, `demand_curves.png`

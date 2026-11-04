@@ -1,5 +1,5 @@
 # Rice pilot: 2 setups x 4 trajectories x 2 personas, T = 6 weeks, N = 10 trials.
-# 620 generation calls. Quantities are OUNCES, prices are CENTS PER OUNCE.
+# 600 generation calls (200 sessions). Quantities are OUNCES, prices are CENTS PER OUNCE.
 name: rice-pilot
 product: rice
 category: dry pantry staples

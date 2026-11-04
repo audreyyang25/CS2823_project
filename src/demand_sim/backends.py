@@ -11,7 +11,8 @@ import math
 import os
 import random
 import statistics
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from .config import ExperimentConfig
 from .prompts import _unit_re
@@ -28,6 +29,18 @@ MOCK_ELASTICITY = {"low": -2.0, "high": -0.5}
 class Backend:
     def generate(self, conversations: list[list[Message]], seeds: list[int]) -> list[str]:
         raise NotImplementedError
+
+    def generate_stream(
+        self, conversations: list[list[Message]], seeds: list[int]
+    ) -> Iterator[tuple[int, str | Exception]]:
+        """Yield (index, reply) as each reply is ready, so run.py can save it at once.
+
+        A reply may be an Exception for a call that failed on its own; the caller
+        records the rest and leaves that call for a resumed run. The default
+        yields only after the whole batch, which is right for vLLM (one GPU batch)
+        and the mock.
+        """
+        yield from enumerate(self.generate(conversations, seeds))
 
 
 class VLLMBackend(Backend):
@@ -69,6 +82,9 @@ class OpenAIBackend(Backend):
             base_url=self.cfg.base_url,
             api_key=api_key,
             default_headers=headers,
+            # The SDK backs off exponentially on 429 / 5xx / timeouts between attempts.
+            max_retries=self.cfg.max_retries,
+            timeout=self.cfg.timeout,
         )
 
     def _one(self, messages, seed):
@@ -87,8 +103,26 @@ class OpenAIBackend(Backend):
         return resp.choices[0].message.content or ""
 
     def generate(self, conversations, seeds):
-        with ThreadPoolExecutor(self.cfg.max_concurrency) as pool:
-            return list(pool.map(self._one, conversations, seeds))
+        replies = [""] * len(conversations)
+        for i, reply in self.generate_stream(conversations, seeds):
+            if isinstance(reply, Exception):
+                raise reply
+            replies[i] = reply
+        return replies
+
+    def generate_stream(self, conversations, seeds):
+        pool = ThreadPoolExecutor(self.cfg.max_concurrency)
+        futures = {pool.submit(self._one, c, s): i
+                   for i, (c, s) in enumerate(zip(conversations, seeds))}
+        try:
+            for fut in as_completed(futures):
+                try:
+                    yield futures[fut], fut.result()
+                except Exception as exc:  # retries exhausted: report, don't abort the batch
+                    yield futures[fut], exc
+        finally:
+            # On Ctrl-C, drop queued calls instead of waiting for all of them to finish.
+            pool.shutdown(wait=False, cancel_futures=True)
 
 
 class MockBackend(Backend):

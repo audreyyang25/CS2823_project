@@ -79,6 +79,10 @@ class ModelConfig:
     # Also send the key in this header, for gateways that want one (e.g. HUIT's "api-key")
     api_key_header: str | None = None
     max_concurrency: int = 16
+    # Attempts after the first, with the SDK's exponential backoff, before a call is
+    # given up on. A call that still fails is left for a resumed run, not fatal.
+    max_retries: int = 5
+    timeout: float = 60.0  # seconds per request
 
 
 @dataclass

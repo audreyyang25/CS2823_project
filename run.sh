@@ -30,6 +30,18 @@ nvidia-smi || true
 # default under the temporary $HOME. Don't point it at /workspace expecting a cache:
 # under legacy the workspace is a per-job upload, not a persistent filesystem.
 
-STAMP="$(date +%Y%m%d-%H%M%S)"
-OUT="$OUT_ROOT/$(basename "$CONFIG" .yaml)-$STAMP"
-python3 -m demand_sim.run --config "$CONFIG" --out "$OUT" ${MODEL:+--model "$MODEL"}
+# RESUMING / EXTENDING ON C3. A job starts with no storage from earlier jobs (legacy
+# storage), so the previous job's results must travel up with the repo: after
+# `c3 pull`, copy that job's run folder to c3_resume/<config name>/ (e.g.
+# c3_resume/pilot/responses.jsonl) and deploy again. The job copies it into its
+# artifacts dir and makes only the missing calls; raise n_trials in the config to
+# extend. With no c3_resume/<config name>/ the job starts from scratch. The output
+# folder name carries no timestamp, so every job of one config pulls to the same name.
+NAME="$(basename "$CONFIG" .yaml)"
+OUT="$OUT_ROOT/$NAME"
+RESUME="c3_resume/$NAME"
+if [[ -f "$RESUME/responses.jsonl" ]]; then
+  echo "resuming from $RESUME ($(wc -l < "$RESUME/responses.jsonl") saved replies)"
+fi
+# run.py exits 1 if any call is still missing; the artifacts dir is written as it goes.
+python3 -m demand_sim.run --config "$CONFIG" --out "$OUT" --resume-from "$RESUME"   ${MODEL:+--model "$MODEL"}

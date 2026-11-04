@@ -166,3 +166,91 @@ def test_reasoning_kept_in_history_when_requested(tmp_path):
     transcript = next(json.loads(line) for line in (tmp_path / "transcripts.jsonl").open()
                       if json.loads(line)["setup"] == "multi_turn")
     assert any("<think>" in m["content"] for m in transcript["messages"])
+
+
+def _rows(path):
+    return sorted((json.loads(line) for line in (path / "responses.jsonl").open()),
+                  key=lambda r: (r["session_id"], r["turn"]))
+
+
+def test_interrupted_run_resumes_to_identical_results(tmp_path):
+    full, cut = tmp_path / "full", tmp_path / "cut"
+    run(_cfg(), full)
+    run(_cfg(), cut)
+    # Simulate a crash in turn 3: keep turn 1-2 rows plus part of turn 3, and a torn line.
+    lines = (cut / "responses.jsonl").read_text().splitlines()
+    keep = [ln for ln in lines if json.loads(ln)["turn"] <= 2]
+    keep += [ln for ln in lines if json.loads(ln)["turn"] == 3][:5]
+    (cut / "responses.jsonl").write_text("\n".join(keep) + "\n" + lines[-1][:40])
+
+    assert run(_cfg(), cut) == 0
+    assert _rows(cut) == _rows(full)
+    assert (cut / "transcripts.jsonl").read_text() == (full / "transcripts.jsonl").read_text()
+
+
+def test_extending_trials_reuses_existing_and_matches_fresh_run(tmp_path):
+    small, fresh = tmp_path / "small", tmp_path / "fresh"
+    run(_cfg(n_trials=2), small)
+    before = _rows(small)
+    run(_cfg(n_trials=5), small)
+    run(_cfg(n_trials=5), fresh)
+    after = _rows(small)
+    assert all(r in after for r in before)  # old trials untouched
+    assert after == _rows(fresh)  # and identical to having asked for 5 from the start
+    # The random shuffle a trial gets does not depend on how many trials there are.
+    a = {s.session_id: s.prices for s in build_sessions(_cfg(n_trials=2))}
+    b = {s.session_id: s.prices for s in build_sessions(_cfg(n_trials=5))}
+    assert all(b[k] == v for k, v in a.items())
+
+
+def test_resume_refuses_a_different_experiment(tmp_path):
+    import pytest
+    run(_cfg(), tmp_path)
+    changed = _cfg()
+    changed.model.temperature = 0.5
+    with pytest.raises(RuntimeError, match="temperature"):
+        run(changed, tmp_path)
+    more_trials = _cfg(n_trials=4)  # n_trials alone is allowed to change
+    more_trials.model.max_concurrency = 4
+    assert run(more_trials, tmp_path) == 0
+
+
+def test_failed_calls_are_left_for_a_rerun(tmp_path):
+    from demand_sim import backends
+
+    class Flaky(backends.MockBackend):
+        calls = 0
+
+        def generate_stream(self, conversations, seeds):
+            for i, reply in super().generate_stream(conversations, seeds):
+                Flaky.calls += 1
+                yield i, RuntimeError("429") if Flaky.calls % 7 == 0 else reply
+
+    orig = backends.make_backend
+    import demand_sim.run as run_mod
+    run_mod.make_backend = lambda cfg: Flaky(cfg)
+    try:
+        missing = run(_cfg(), tmp_path / "flaky")
+    finally:
+        run_mod.make_backend = orig
+    assert missing > 0
+    assert run(_cfg(), tmp_path / "flaky") == 0
+    run(_cfg(), tmp_path / "clean")
+    assert _rows(tmp_path / "flaky") == _rows(tmp_path / "clean")
+
+
+def test_resume_from_another_directory_like_c3(tmp_path):
+    """C3: job 1 writes to its artifacts dir; job 2 starts from an uploaded copy of it."""
+    from demand_sim.run import seed_from
+    job1, staged, job2, fresh = (tmp_path / d for d in ("job1", "staged", "job2", "fresh"))
+    run(_cfg(n_trials=2), job1)
+    staged.mkdir()
+    for name in ("responses.jsonl", "config.yaml"):
+        (staged / name).write_bytes((job1 / name).read_bytes())
+
+    assert not seed_from(tmp_path / "missing", job2)  # nothing staged: start fresh
+    assert seed_from(staged, job2)
+    run(_cfg(n_trials=4), job2)  # resume AND extend in one job
+    run(_cfg(n_trials=4), fresh)
+    assert _rows(job2) == _rows(fresh)
+    assert not seed_from(staged, job2)  # never clobbers a run already in --out
