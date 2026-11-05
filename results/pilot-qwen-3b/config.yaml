@@ -44,8 +44,9 @@ trajectories:
 setups:
 - single_turn
 - multi_turn
-n_trials: 10
+n_trials: 100
 seed: 0
+paired_random: true
 elicit_reasoning: false
 keep_reasoning_in_history: false
 model:

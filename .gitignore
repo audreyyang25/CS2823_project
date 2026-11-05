@@ -1,10 +1,16 @@
 # Scratch runs are ignored; a kept run is un-ignored by name so the paper's inputs
 # (responses.jsonl, transcripts.jsonl and the analysis outputs) are version controlled.
+# The plain pilot-qwen-* names are the 100-trial PAIRED runs (2026-11-04,
+# job_1793815072136_xewsay); the -10trial ones are the earlier unpaired pilots kept
+# as a baseline. See CLAUDE.md on why their random conditions are not comparable.
 results/*
 !results/pilot-huit/
 !results/pilot-qwen-3b/
 !results/pilot-qwen-7b/
 !results/pilot-qwen-14b/
+!results/pilot-qwen-3b-10trial/
+!results/pilot-qwen-7b-10trial/
+!results/pilot-qwen-14b-10trial/
 .venv/
 __pycache__/
 *.egg-info/
