@@ -20,8 +20,8 @@ class Units:
     quantity_unit: str = "ounces"  # how the prompt asks for the amount
     # Words that mark a number as a quantity, for parsing replies.
     quantity_aliases: list[str] = field(default_factory=lambda: ["ounces", "ounce", "oz"])
-    # Shown in the system prompt as the answer format. ANCHORING RISK: these example
-    # numbers sit right next to the decision, so treat them as a parameter to sweep.
+    # NOT USED BY ANY PROMPT since 2026-11-05: example quantities anchored answers in
+    # both prompts and were removed. Kept only so existing configs still load.
     quantity_examples: str = "0, 8, 16"
     price_phrase: str = "cents per ounce"  # follows the number in the prompt
     # Words that mark a number as a price, so it is never read as a quantity.
@@ -68,6 +68,8 @@ class ModelConfig:
     name: str = "Qwen/Qwen2.5-7B-Instruct"
     temperature: float = 1.0
     top_p: float = 1.0
+    # Output cap. For a reasoning model (reasoning_effort set) it is max_output_tokens
+    # and INCLUDES the hidden reasoning, so it must be far above 16.
     max_tokens: int = 16
     # vLLM-only engine options (passed straight to vllm.LLM)
     vllm_kwargs: dict = field(default_factory=dict)
@@ -79,6 +81,14 @@ class ModelConfig:
     # Also send the key in this header, for gateways that want one (e.g. HUIT's "api-key")
     api_key_header: str | None = None
     max_concurrency: int = 16
+    # openai-backend reasoning models (gpt-5*, o-series). Setting reasoning_effort
+    # switches to the Responses API: sends max_output_tokens and `reasoning`, and no
+    # temperature/top_p/seed (reasoning models fix sampling). "minimal" did NO
+    # reasoning on gpt-5-mini (probe, 2026-11-05); "low" is the cheapest that does.
+    reasoning_effort: str | None = None  # "minimal" | "low" | "medium" | "high"
+    # Ask for a readable summary of the hidden reasoning: "auto" | "concise" | "detailed".
+    # Stored per reply as reasoning_summary; never put back into the chat history.
+    reasoning_summary: str | None = None
     # Attempts after the first, with the SDK's exponential backoff, before a call is
     # given up on. A call that still fails is left for a resumed run, not fatal.
     max_retries: int = 5

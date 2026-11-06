@@ -1,0 +1,71 @@
+# gpt-5-mini, a REASONING model, with the unchanged Gui & Toubia prompt (elicit_reasoning
+# off): only the model differs from pilot_huit.yaml. Runs through the Responses API.
+# Its reasoning is hidden; reasoning_summary asks for a readable summary, saved per reply
+# in `reasoning_summary` (never fed back into the chat history).
+# Probe 2026-11-05: effort "minimal" used 0 reasoning tokens (no reasoning at all);
+# "low" used 64-192, ~200 output tokens per call in total.
+# Full run:  --out results/pilot-huit-paired-gpt5mini-low --n-trials 100
+# Rice pilot on the Harvard HUIT OpenAI gateway: identical experiment to pilot.yaml,
+# only the model block differs. Key comes from OPENAI_API_KEY (also sent as 'api-key').
+# Rice pilot: 2 setups x 4 trajectories x 2 personas, T = 6 weeks, N = 10 trials.
+# 600 generation calls (200 sessions). Quantities are OUNCES, prices are CENTS PER OUNCE.
+name: rice-pilot-huit-gpt5mini-low
+product: rice
+category: dry pantry staples
+
+units:
+  quantity_unit: ounces
+  quantity_aliases: [ounces, ounce, oz]
+  # No longer shown in the default system prompt: the 2026-10-30 smoke run answered
+  # exactly 8 or 16 in 6/8 cells, i.e. it echoed these examples. Now used ONLY by the
+  # elicit_reasoning template, where it remains an anchoring risk.
+  quantity_examples: "0, 8, 16"   # elicit_reasoning only; not in the default prompt
+  price_phrase: cents per ounce
+  price_aliases: [cents, cent]
+  # A reply in pounds is converted to ounces and flagged `unit_mismatch`.
+  convert_to_quantity: {pounds: 16.0, pound: 16.0, lbs: 16.0, lb: 16.0}
+
+# Monthly grocery budget is derived: annual_income / 12 * budget_fraction.
+# budget_fraction is per-persona. 0.30 for both is a starting point, but Engel's law
+# says the food share falls as income rises, so the high bracket is overstated here:
+# a realistic high-income share is nearer 0.10-0.15. Adjust and re-run to test it.
+personas:
+  low:
+    description: "low income, must be careful with discretionary spending"
+    annual_income: 12000      # -> $231/week income, $69/week groceries
+    budget_fraction: 0.30
+    budget_period: week       # MUST match the turn cadence ("next week")
+  high:
+    description: "high income, discretionary spending poses minimal constraint"
+    annual_income: 200000     # -> $3,846/week income, $462/week groceries
+    # Engel's law: food share falls as income rises. At 0.30 the budget never binds
+    # and the 2026-10-30 run was perfectly FLAT at 12,500 oz, giving no elasticity.
+    budget_fraction: 0.12
+    budget_period: week
+
+# ~6 cents/oz is a normal shelf price, so the grid spans 0.5x to ~1.7x of that,
+# roughly log-spaced to make the constant-elasticity fit well conditioned.
+prices: [3, 4, 5, 6, 8, 10]
+constant_price: 6        # the reference price, not the grid median (5.5)
+
+trajectories: [constant, inflationary, deflationary, random]
+setups: [single_turn, multi_turn]
+n_trials: 10
+seed: 0
+
+elicit_reasoning: false
+keep_reasoning_in_history: false
+
+model:
+  backend: openai
+  name: gpt-5-mini
+  base_url: https://go.apis.huit.harvard.edu/ais-openai-direct-comdev/v2/
+  api_key_header: api-key
+  temperature: 1.0        # fixed by the API for reasoning models; not sent
+  top_p: 1.0              # likewise
+  # max_output_tokens, INCLUDING hidden reasoning. ~200 is typical at "low"; the cap
+  # bounds the worst case (6000 calls x 1000 tokens) if the model ever runs long.
+  max_tokens: 1000
+  max_concurrency: 16
+  reasoning_effort: low
+  reasoning_summary: auto

@@ -103,10 +103,11 @@ def test_persona_budget_is_derived_and_covers_all_groceries():
 
 def _cfg(**kw):
     kw.setdefault("n_trials", 3)
+    kw.setdefault("model", ModelConfig(backend="mock"))
     return ExperimentConfig(
         product="rice", units=UNITS, prices=PRICES, constant_price=6,
         personas={"low": Persona("low income", 12000), "high": Persona("high income", 200000)},
-        model=ModelConfig(backend="mock"), **kw)
+        **kw)
 
 
 def test_grid_size():
@@ -278,3 +279,99 @@ def test_run_saved_before_pairing_resumes_unpaired(tmp_path):
     assert run(_cfg(n_trials=4), old) == 0  # default config, yet extends cleanly
     run(_cfg(n_trials=4, paired_random=False), fresh)
     assert _rows(old) == _rows(fresh)
+
+
+# --- reasoning models and elicited reasoning -------------------------------------------
+from types import SimpleNamespace as NS
+
+
+def _fake_openai_backend(cfg, monkeypatch, response_fn, chat_fn=None):
+    """OpenAIBackend with its client replaced, recording each request's kwargs."""
+    import openai
+    from demand_sim import backends
+    monkeypatch.setattr(openai, "OpenAI", lambda **kw: NS(
+        responses=NS(create=response_fn), chat=NS(completions=NS(create=chat_fn))))
+    return backends.OpenAIBackend(cfg)
+
+
+def test_elicit_reasoning_prompt_has_no_example_anchor():
+    text = system_prompt("low income", "rice", UNITS, elicit_reasoning=True)
+    assert "ANSWER: <integer number of ounces>" in text
+    assert "e.g." not in text and "16" not in text
+
+
+def test_reasoning_model_uses_responses_api_and_keeps_summary(monkeypatch):
+    sent = []
+
+    def create(**kw):
+        sent.append(kw)
+        return NS(output=[NS(type="reasoning", summary=[NS(text="Budget is $69, so 160 oz.")]),
+                          NS(type="message")],
+                  output_text="160", status="completed", incomplete_details=None,
+                  usage=NS(input_tokens=124, output_tokens=189,
+                           output_tokens_details=NS(reasoning_tokens=128)))
+
+    cfg = _cfg(model=ModelConfig(backend="openai", name="gpt-5-mini", max_tokens=1000,
+                                 reasoning_effort="low", reasoning_summary="auto"))
+    reply = _fake_openai_backend(cfg, monkeypatch, create)._one(
+        [{"role": "user", "content": "hi"}], seed=7)
+    kw = sent[0]
+    assert kw["reasoning"] == {"effort": "low", "summary": "auto"}
+    assert kw["max_output_tokens"] == 1000
+    assert not {"temperature", "top_p", "seed", "max_tokens"} & set(kw)
+    assert (reply.text, reply.reasoning_summary) == ("160", "Budget is $69, so 160 oz.")
+    assert (reply.input_tokens, reply.output_tokens, reply.reasoning_tokens) == (124, 189, 128)
+    assert not reply.hit_token_limit
+
+
+def test_reasoning_model_rejects_non_default_sampling(monkeypatch):
+    import pytest
+    cfg = _cfg(model=ModelConfig(backend="openai", name="gpt-5-mini", temperature=0.7,
+                                 reasoning_effort="low"))
+    with pytest.raises(ValueError, match="temperature"):
+        _fake_openai_backend(cfg, monkeypatch, None)
+
+
+def test_chat_api_reports_usage_and_cutoff(monkeypatch):
+    def chat(**kw):
+        assert kw["max_tokens"] == 16 and "reasoning" not in kw
+        return NS(choices=[NS(message=NS(content="I think"), finish_reason="length")],
+                  usage=NS(prompt_tokens=50, completion_tokens=16, completion_tokens_details=None))
+
+    cfg = _cfg(model=ModelConfig(backend="openai", name="gpt-4o-mini"))
+    reply = _fake_openai_backend(cfg, monkeypatch, None, chat)._one([], seed=1)
+    assert reply.hit_token_limit and reply.input_tokens == 50 and reply.reasoning_tokens is None
+
+
+def test_elicited_reply_cut_off_before_answer_has_no_quantity():
+    from demand_sim.backends import Reply
+    from demand_sim.run import _parse
+    cfg = _cfg(elicit_reasoning=True)
+    cut = _parse(cfg, Reply("My budget is $69 and rice is 8 cents, so maybe 12", hit_token_limit=True))
+    assert cut.quantity is None and cut.truncated
+    done = _parse(cfg, Reply("Budget is fine.\nANSWER: 200"))
+    assert done.quantity == 200 and done.has_answer_line and not done.truncated
+    # Not cut off, just no ANSWER line: kept, but flagged for the analyst.
+    loose = _parse(cfg, Reply("I'll buy 200 ounces."))
+    assert loose.quantity == 200 and not loose.has_answer_line
+
+
+def test_run_saves_summary_and_token_counts(tmp_path, monkeypatch):
+    from demand_sim import backends
+    import demand_sim.run as run_mod
+
+    class Summarising(backends.MockBackend):
+        def generate(self, conversations, seeds):
+            return [backends.Reply(text=t, reasoning_summary="thought about it",
+                                   input_tokens=100, output_tokens=150, reasoning_tokens=128)
+                    for t in super().generate(conversations, seeds)]
+
+    monkeypatch.setattr(run_mod, "make_backend", lambda cfg: Summarising(cfg))
+    run(_cfg(), tmp_path)
+    rows = _rows(tmp_path)
+    assert all(r["reasoning_summary"] == "thought about it" and r["reasoning_tokens"] == 128
+               for r in rows)
+    # The summary is recorded, never fed back to the model.
+    transcript = json.loads((tmp_path / "transcripts.jsonl").open().readline())
+    assert all("thought about it" not in m["content"] for m in transcript["messages"])
+    assert transcript["turns"][0]["reasoning_summary"] == "thought about it"

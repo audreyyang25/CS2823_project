@@ -17,14 +17,12 @@ detail, and flag such changes rather than making them silently.
 
 ```bash
 pip install -e ".[analysis,dev]"      # local work needs the analysis + dev extras only
-pytest                                 # whole suite (fast; mock backend, no GPU)
-pytest -q tests/test_core.py::test_parse_quantity   # single test
 
 # End-to-end locally with no GPU, using the synthetic consumer:
 python -m demand_sim.run --config configs/pilot.yaml --out results/mock --backend mock
 python -m demand_sim.analyze results/mock
 
-# Real inference: a C3 batch job (see "C3" below)
+# Real inference: a C3 batch job (see the `c3` skill)
 c3 deploy -f && c3 pull <job-id>
 ```
 
@@ -96,7 +94,27 @@ Two config flags change experimental meaning, not just plumbing:
 `elicit_reasoning` swaps in a prompt asking for reasoning before the integer (a departure from
 the source paper, so effectively another treatment arm; needs `max_tokens` ~256), and
 `keep_reasoning_in_history` decides whether a week's scratchpad is visible to later weeks
-(default off keeps multi-turn history comparable to a non-reasoning run).
+(default off keeps multi-turn history comparable to a non-reasoning run). **With it off,
+prompted reasoning collapses in multi-turn**: gpt-4o-mini reasoned in weeks 1-2, then saw
+only bare `ANSWER: n` lines in its history and copied them, answering with no reasoning
+from week 3 (smoke, 2026-11-05: 27/60 replies reasoned; with it on, 60/60). Check
+`reasoning_chars` by `turn` before reading any elicit_reasoning multi-turn result.
+
+**Reasoning models are a third mode, separate from `elicit_reasoning`.** Setting
+`model.reasoning_effort` (openai backend) switches to the Responses API: it sends
+`max_output_tokens` (= `model.max_tokens`, which INCLUDES hidden reasoning, so ~1000 not 16)
+and `reasoning`, and no temperature/top_p/seed, so those rows have `seed: null` and are not
+seed-reproducible; the backend refuses temperature/top_p other than 1.0 so rows never claim
+settings that were not applied. The reasoning itself is hidden; `model.reasoning_summary`
+requests a readable summary, saved as `reasoning_summary` and never put back into the
+history (`keep_reasoning_in_history` does not apply to it). Summaries are not guaranteed
+(gpt-5-mini "auto": 51/60). Effort `minimal` did no reasoning at all on gpt-5-mini (0
+reasoning tokens), so it is not a reasoning arm; `low` is the cheapest that reasons.
+Every reply also records `input_tokens`, `output_tokens`, `reasoning_tokens` and
+`hit_token_limit`, and `run.py` prints the token totals, so a smoke run prices a full one.
+A reply cut off by the token limit is `truncated`; under `elicit_reasoning`, one cut off
+before its `ANSWER:` line gets `quantity: null` instead of a number salvaged from the
+reasoning. `has_answer_line: false` with a quantity means the model answered loosely.
 
 **`analyze.py`** estimates elasticity with a Poisson GLM, `log E[q] = a + ε·log P`, which
 handles `q = 0` without a `log(q+1)` fudge, and clusters standard errors by `session_id`
@@ -107,62 +125,17 @@ design.
 
 ## C3
 
-C3 (https://docs.cthree.cloud/) runs **batch GPU jobs, not a hosted inference API**, so real
-inference means submitting a job that loads the model with vLLM in-process. `run.sh` is the
-entry point and writes to `$C3_ARTIFACTS_DIR`, the only directory collected on exit.
-
-Everything below was established by probe on 2026-10-30, costs real money to re-derive, and
-is not in C3's docs. Do not "simplify" any of it without re-probing first.
-
-**No Docker image. Use `python:` mode.** `.c3` points at `c3env/` (a `pyproject.toml` +
-`uv.lock` pair, no virtualenv on disk); C3 builds that environment on a CPU worker that has
-network and caches it across jobs. `c3env/` is deliberately separate from the repo's own
-`pyproject.toml` because vLLM is linux-only and would break `pip install -e .` on macOS.
-A custom image is not just unnecessary but impossible: **C3 refuses images over ~8 GB** with
-`API error 409 (IMAGE_UNAVAILABLE)` (verified: 7.0 GB submits, 10.3 GB and 14.7 GB do not),
-and vLLM's smallest official image is 10.3 GB. That error code is undocumented and names
-neither size nor image.
-
-**`provider: nextgen` is load-bearing.** nextgen jobs reach huggingface.co (DNS, TCP and HTTPS
-all verified), so weights download in-job and nothing is uploaded. **crusoe jobs have no DNS
-at all** — egress is provider-specific, so never generalise one provider's behaviour. The cost:
-nextgen supports only legacy storage, so **every deploy needs `--storage=legacy`** and there is
-no persistent workspace, meaning weights re-download each run. nextgen is also cheaper
-(£0.95/hr vs £1.42). Pinning crusoe would require staging weights as a data resource and
-running with `HF_HUB_OFFLINE=1`.
-
-**vLLM is pinned to 0.19.1 by the host driver.** nextgen hosts have a CUDA 12.2 driver
-(`found version 12020`). vLLM 0.20.0+ ships torch built for CUDA 13 and dies on load; 0.19.1
-is the newest release whose torch (2.10.0) targets CUDA 12. Check `nvidia-*-cu12` vs `-cu13`
-in `uv.lock` after any bump. vLLM 0.19.1 is API-compatible with `backends.py` (verified by
-introspecting `LLM.chat` and `SamplingParams`).
-
-**Hardware ceiling:** 80 GB is the largest profile and there are **no multi-GPU profiles**, so
-`tensor_parallel_size > 1` is unavailable and Qwen2.5-72B (~145 GB in bf16) cannot run at all.
-32B (65.5 GB) fits an 80 GB card.
-
-**Resuming on C3 goes through the upload.** Legacy storage keeps nothing between jobs, so
-`run.sh` passes `--resume-from c3_resume/<config-name>`, a folder the user stages from the
-last `c3 pull`, and writes to `$C3_ARTIFACTS_DIR/<config-name>` (no timestamp). It is
-deliberately not in `.gitignore` or `.c3ignore`: whether C3's upload honours `.gitignore`
-is unverified, and ignoring it would silently start every job from scratch. Also
-unverified: whether `$C3_ARTIFACTS_DIR` is collected when a job is killed at its `time:`
-limit (rows are flushed as written, so a partial run survives if it is).
-
-C3 cannot pass an environment variable into a job, so `run.sh` selects its config from the
-`ACTIVE_CONFIG` variable in the file. `CONFIG=... c3 deploy` sets it only in the local CLI and
-the job silently falls back to the default.
+C3 GPU-job facts (`run.sh`, `c3env/`, `.c3`, the vLLM pin, deploy/resume) live in the
+`c3` skill (`.claude/skills/c3/SKILL.md`); load it before any C3 work. They were established by
+paid probes and are not in C3's docs: never "simplify" any of it without re-probing first.
 
 ## Status
 
-The pipeline runs end to end on real hardware: Qwen2.5-3B-Instruct on an L40S, 8/8 replies
-parsed, results pulled and analysed. The 600-call pilot has **not** been run yet.
-`configs/smoke.yaml` (8 calls) is the shakeout config; `run.sh` points at it by default.
-
 Open experimental problems, all observed in real output, none solved:
 - **Prompt anchoring dominates levels.** With `(e.g., 0, 8, 16)` in the system prompt, 6/8
-  answers were exactly 8 or 16. Removing it swung answers to 5-10000. `quantity_examples` is
-  now used only by the `elicit_reasoning` template, where it is still an anchor.
+  answers were exactly 8 or 16. Removing it swung answers to 5-10000. The `elicit_reasoning`
+  template had the same anchor, "(e.g., ANSWER: 16)", until 2026-11-05; it is gone from both
+  prompts and `quantity_examples` is now unused. No reasoning run predates the removal.
 - **No sense of scale.** Nothing tells the model how much rice a household eats, so quantities
   stay physically absurd (12,500 oz = 781 lb) even when within budget. The untried fix is to
   sell rice in fixed-size bags and ask for a number of bags, restoring discrete units.
@@ -174,11 +147,3 @@ Open experimental problems, all observed in real output, none solved:
 - `budget_period` must match the turn cadence, which is weekly.
 
 Check the parse rate that `analyze.py` prints before reading any result.
-
-## TODO
-
-- **Remove the remaining `quantity_examples` anchor.** The default prompt no longer shows
-  example quantities (see Status), but the `elicit_reasoning` template still says
-  "(e.g., ANSWER: 16)". Removing it is a prompt change, so run it as its own arm and compare
-  parse rate, `unit_mismatch` count, the quantity distribution and fitted ε against runs
-  that had it.

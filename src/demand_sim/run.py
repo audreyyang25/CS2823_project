@@ -29,7 +29,7 @@ from pathlib import Path
 
 import yaml
 
-from .backends import Message, make_backend
+from .backends import Message, Reply, as_reply, make_backend
 from .config import ExperimentConfig
 from .prompts import parse_response, persona_text, system_prompt, user_prompt
 from .trajectories import make_trajectory
@@ -140,7 +140,25 @@ def _assistant_message(cfg: ExperimentConfig, raw: str, answer_text: str) -> Mes
             "content": raw if cfg.keep_reasoning_in_history else (answer_text or raw)}
 
 
-def _make_row(cfg: ExperimentConfig, s: Session, t: int, parsed, seed: int) -> dict:
+def _parse(cfg: ExperimentConfig, reply: Reply):
+    """Parse a reply, using what the API reported about it.
+
+    A reply cut off by the token limit is `truncated`. Under elicit_reasoning, a reply
+    cut off before its ANSWER: line has no decision at all, so its quantity is dropped
+    rather than salvaged from the reasoning (where a number is as likely a price or a
+    budget figure as a quantity).
+    """
+    parsed = parse_response(reply.text, cfg.units)
+    if reply.hit_token_limit:
+        parsed = dataclasses.replace(parsed, truncated=True)
+        if cfg.elicit_reasoning and not parsed.has_answer_line:
+            parsed = dataclasses.replace(parsed, quantity=None, quantity_from_reasoning=False,
+                                         unit_mismatch=False)
+    return parsed
+
+
+def _make_row(cfg: ExperimentConfig, s: Session, t: int, parsed, seed: int,
+              reply: Reply) -> dict:
     persona = cfg.personas[s.persona]
     return {
         "session_id": s.session_id,
@@ -164,11 +182,19 @@ def _make_row(cfg: ExperimentConfig, s: Session, t: int, parsed, seed: int) -> d
         "truncated": parsed.truncated,
         "quantity_from_reasoning": parsed.quantity_from_reasoning,
         "unit_mismatch": parsed.unit_mismatch,
-        "seed": seed,
+        "has_answer_line": parsed.has_answer_line,
+        "reasoning_summary": reply.reasoning_summary,
+        "input_tokens": reply.input_tokens,
+        "output_tokens": reply.output_tokens,
+        "reasoning_tokens": reply.reasoning_tokens,
+        "hit_token_limit": reply.hit_token_limit,
+        # The Responses API (reasoning models) takes no seed, so it is not applied there.
+        "seed": None if cfg.model.reasoning_effort else seed,
         "backend": cfg.model.backend,
         "model": cfg.model.name,
         "temperature": cfg.model.temperature,
         "elicit_reasoning": cfg.elicit_reasoning,
+        "reasoning_effort": cfg.model.reasoning_effort,
     }
 
 
@@ -299,9 +325,10 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> int:
                     errors.append(reply)
                     s.messages.pop()  # leave the session as it was, ready for a rerun
                     continue
-                parsed = parse_response(reply, cfg.units)
+                reply = as_reply(reply)
+                parsed = _parse(cfg, reply)
                 s.messages.append(_assistant_message(cfg, parsed.raw, parsed.answer_text))
-                row = _make_row(cfg, s, t, parsed, seeds[i])
+                row = _make_row(cfg, s, t, parsed, seeds[i], reply)
                 s.turns.append(row)
                 f.write(json.dumps(row) + "\n")
                 f.flush()
@@ -330,7 +357,7 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> int:
                 "turns": [
                     {k: r[k] for k in ("turn", "price", "quantity", "reasoning",
                                        "answer_text", "raw_response", "truncated",
-                                       "unit_mismatch")}
+                                       "unit_mismatch")} | {"reasoning_summary": r.get("reasoning_summary", "")}
                     for r in s.turns
                 ],
             }) + "\n")
@@ -346,8 +373,19 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> int:
     if n_unit:
         print(f"  {n_unit} replies answered in another unit and were converted to "
               f"{cfg.units.quantity_unit} (flagged unit_mismatch) -- check those raw replies.")
-    if cfg.elicit_reasoning and n_trunc:
-        print("  raise model.max_tokens: scratchpads are being cut off.")
+    if n_trunc:
+        print(f"  {n_trunc} replies were cut off by model.max_tokens; raise it if that matters.")
+    if cfg.model.reasoning_summary:
+        n_sum = sum(bool(r.get("reasoning_summary")) for r in records)
+        print(f"  {n_sum}/{len(records)} replies came with a reasoning summary.")
+    if cfg.elicit_reasoning:
+        n_noans = sum(not r.get("has_answer_line", True) for r in records)
+        print(f"  {n_noans}/{len(records)} replies had no 'ANSWER:' line.")
+    tokens = {k: sum(r.get(k) or 0 for r in records)
+              for k in ("input_tokens", "output_tokens", "reasoning_tokens")}
+    if any(tokens.values()):
+        print("  tokens: " + ", ".join(f"{k.split('_')[0]} {v:,}" for k, v in tokens.items())
+              + " (output includes reasoning)")
     if n_missing:
         print(f"INCOMPLETE: {n_missing}/{n_calls} calls missing ({n_failed} failed this time). "
               "Rerun the same command to fill them in.")
