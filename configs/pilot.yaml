@@ -1,5 +1,7 @@
-# Rice pilot: 2 setups x 4 trajectories x 2 personas, T = 6 weeks, N = 10 trials.
-# 600 generation calls (200 sessions). Quantities are OUNCES, prices are CENTS PER OUNCE.
+# Rice pilot: 2 setups x 4 trajectories x 2 personas, T = 6 weeks, N = 100 trials.
+# 6000 generation calls (2000 sessions) per model. Quantities are OUNCES, prices are
+# CENTS PER OUNCE. n_trials is a PLUMBING_KEYS entry, so raising it reuses every row
+# an earlier run already saved instead of resampling them -- see run.sh's resume notes.
 name: rice-pilot
 product: rice
 category: dry pantry staples
@@ -41,7 +43,7 @@ constant_price: 6        # the reference price, not the grid median (5.5)
 
 trajectories: [constant, inflationary, deflationary, random]
 setups: [single_turn, multi_turn]
-n_trials: 10
+n_trials: 100
 seed: 0
 
 elicit_reasoning: false

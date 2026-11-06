@@ -16,7 +16,7 @@
 project: llm-demand-curves
 script: run.sh
 hardware: l40           # 48 GB VRAM; fits Qwen2.5 up to ~14B in bf16
-time: "02:00:00"
+time: "04:00:00"
 provider: nextgen
 
 python:

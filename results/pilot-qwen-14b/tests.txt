@@ -1,44 +1,47 @@
 == H1 single vs multi-turn elasticity [high] (interaction < 0 => multi-turn more elastic) ==
                                                                   coef     se      p
-np.log(price)                                                  -0.3277 0.2134 0.1247
-np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn] -0.6524 0.2167 0.0026
+np.log(price)                                                  -0.3509 0.0615 0.0000
+np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn] -0.6263 0.0633 0.0000
 
 == H1 single vs multi-turn elasticity [low] (interaction < 0 => multi-turn more elastic) ==
                                                                   coef     se      p
-np.log(price)                                                   0.8089 0.3962 0.0412
-np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn] -1.8126 0.3965 0.0000
+np.log(price)                                                   0.5934 0.1335 0.0000
+np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn] -1.6200 0.1365 0.0000
 
 == H2 deflationary vs inflationary at identical prices [high] ==
                                                            coef     se      p
-C(trajectory, Treatment('inflationary'))[T.deflationary] 1.1338 0.1349 0.0000
-  P=   3.00  infl=920.00  defl=2756.40  MWU p=0.00152
-  P=   4.00  infl=690.00  defl=2105.00  MWU p=0.00138
-  P=   5.00  infl=540.00  defl=1704.00  MWU p=0.00121
-  P=   6.00  infl=445.00  defl=1450.20  MWU p=0.00121
-  P=   8.00  infl=355.00  defl=1102.50  MWU p=0.00121
-  P=  10.00  infl=268.00  defl=882.00  MWU p=0.00121
+C(trajectory, Treatment('inflationary'))[T.deflationary] 0.9120 0.0724 0.0000
+  P=   3.00  infl=1293.00  defl=2941.52  MWU p=2.22e-14
+  P=   4.00  infl=969.75  defl=2252.00  MWU p=1.36e-20
+  P=   5.00  infl=728.20  defl=1825.60  MWU p=4.95e-25
+  P=   6.00  infl=558.00  defl=1538.16  MWU p=9.49e-29
+  P=   8.00  infl=420.50  defl=1171.50  MWU p=9.56e-30
+  P=  10.00  infl=315.80  defl=938.80  MWU p=2.42e-30
 
 == H2 deflationary vs inflationary at identical prices [low] ==
                                                            coef     se      p
-C(trajectory, Treatment('inflationary'))[T.deflationary] 1.9280 0.2934 0.0000
-  P=   3.00  infl=196.50  defl=1282.30  MWU p=0.0327
-  P=   4.00  infl=146.00  defl=964.10  MWU p=0.00302
-  P=   5.00  infl=113.00  defl=772.40  MWU p=0.00266
-  P=   6.00  infl= 87.50  defl=646.10  MWU p=0.000899
-  P=   8.00  infl= 65.70  defl=484.30  MWU p=0.000926
-  P=  10.00  infl= 51.00  defl=386.70  MWU p=0.000926
+C(trajectory, Treatment('inflationary'))[T.deflationary] 2.0415 0.0955 0.0000
+  P=   3.00  infl=183.60  defl=1386.49  MWU p=7.66e-13
+  P=   4.00  infl=136.50  defl=1040.92  MWU p=2.19e-18
+  P=   5.00  infl=107.44  defl=833.45  MWU p=1.23e-18
+  P=   6.00  infl= 88.29  defl=694.95  MWU p=5.22e-19
+  P=   8.00  infl= 69.01  defl=520.81  MWU p=1.87e-18
+  P=  10.00  infl= 50.50  defl=416.81  MWU p=7.61e-20
 
 == Constant-price drift over turns [high] (turn != 0 => history effect) ==
-  (insufficient data for a cluster-robust fit)
+        coef     se      p
+turn -0.0024 0.0014 0.0814
 
-== Constant-price drift [low] == always q=100
+== Constant-price drift over turns [low] (turn != 0 => history effect) ==
+       coef  se   p
+turn 0.0000 NaN NaN
 
 == H3 persona elasticity difference [multi_turn] ==
                                    coef     se      p
-np.log(price)                   -0.9801 0.0377 0.0000
-np.log(price):C(persona)[T.low] -0.0236 0.0406 0.5613
+np.log(price)                   -0.9772 0.0151 0.0000
+np.log(price):C(persona)[T.low] -0.0494 0.0324 0.1274
 
 == H3 persona elasticity difference [single_turn] ==
                                    coef     se      p
-np.log(price)                   -0.3277 0.2145 0.1266
-np.log(price):C(persona)[T.low]  1.1366 0.4523 0.0120
+np.log(price)                   -0.3509 0.0615 0.0000
+np.log(price):C(persona)[T.low]  0.9443 0.1470 0.0000

@@ -50,9 +50,11 @@ full GPU batching. Consequences worth remembering:
   that way: an order-dependent RNG would silently reshuffle trials already collected.
 - **Random trajectories are paired across personas** (`paired_random`, default on): the
   shuffle key omits the persona, so `mt-random-low-k` and `mt-random-high-k` see one order.
-  Runs saved before 2026-11-04 (`results/pilot-huit`, `results/pilot-qwen-*`) are unpaired;
-  their `config.yaml` lacks the key, and resuming one keeps it unpaired automatically.
-  Don't compare paired vs unpaired runs' random condition trial-by-trial.
+  `results/pilot-qwen-{3b,7b,14b}` (100 trials, 2026-11-04) are paired; `results/pilot-huit`
+  and `results/pilot-qwen-*-10trial` predate the key, so their `config.yaml` lacks it and
+  resuming one keeps it unpaired automatically. The two sets' random conditions draw
+  different price orders: treat the 10-trial runs as a separate baseline, not a subset,
+  and don't compare them to the paired runs trial-by-trial.
 
 **Backends are interchangeable behind `generate(conversations, seeds)`** (`backends.py`):
 `vllm` (offline batch on the local GPU — what runs on C3), `openai` (any compatible endpoint,
@@ -130,6 +132,24 @@ C3 GPU-job facts (`run.sh`, `c3env/`, `.c3`, the vLLM pin, deploy/resume) live i
 paid probes and are not in C3's docs: never "simplify" any of it without re-probing first.
 
 ## Status
+
+The full 100-trial pilot is **done**: job `job_1793815072136_xewsay` (2026-11-04) ran the
+3B/7B/14B ladder on one L40, 6000 calls each, parse rates 99.9/99.9/100%, 7m47s of billed
+time for £0.12. `run.sh` points at `configs/pilot.yaml`; `configs/smoke.yaml` is the shakeout.
+
+**The headline elasticities are a prompt artifact, not a finding.** Every multi-turn fit lands
+near -1 and tightens with model size (14B deflationary/low = -0.998, SE 0.001), because the
+model computes `quantity = rice_budget / price` with `rice_budget` a fixed *share* of the
+stated grocery budget. Median weekly expenditure is flat across the whole 3.3x price range
+(14B/high $45/48/50/60/48/50), so e = -1 is arithmetic. Two corollaries: the persona contrast
+collapses (14B low -0.998 vs high -0.944), and single-turn is separately broken -- 14B/low
+fits **+0.593, p<0.001**, an upward-sloping demand curve. Quantities stay absurd (14B/high
+1000 oz = 62.5 lb of rice a week; 3B/low spends $60 of a $69 grocery budget on rice alone).
+Fixing this needs a prompt arm, not more trials; see the four-arm proposal in TODO.
+
+At constant price the models repeat the *identical* quantity every week (7B drift coefficient
+exactly 0.0000, p=1.0; 14B/low has zero variance, hence a NaN SE), so there is no
+budget-depletion drift to separate from price response.
 
 Open experimental problems, all observed in real output, none solved:
 - **Prompt anchoring dominates levels.** With `(e.g., 0, 8, 16)` in the system prompt, 6/8
