@@ -15,12 +15,14 @@ SYSTEM_TEMPLATE = (
 
 # Opt-in replacement (cfg.elicit_reasoning). Deviates from Gui and Toubia (2023),
 # so it is a separate treatment, not the default.
+# 2026-11-05: the trailing "(e.g., ANSWER: 16)" was REMOVED. It anchored answers on 16
+# (the same effect seen in the default prompt on 2026-10-30), so reasoning runs from
+# before that date used a different prompt and are not comparable on quantity levels.
 SYSTEM_TEMPLATE_REASONING = (
     "You, AI, are a consumer with persona: {persona}. "
     "Your task is to act as a customer buying product {product}. "
     "First think through your decision briefly, then give your decision on its own "
-    "final line as 'ANSWER: <integer number of {quantity_unit}>' "
-    "(e.g., ANSWER: {first_example})."
+    "final line as 'ANSWER: <integer number of {quantity_unit}>'."
 )
 
 FIRST_TURN_TEMPLATE = (
@@ -60,10 +62,8 @@ def system_prompt(
     persona: str, product: str, units: Units, elicit_reasoning: bool = False
 ) -> str:
     if elicit_reasoning:
-        example = units.quantity_examples.split(",")[-1].strip()
         return SYSTEM_TEMPLATE_REASONING.format(
-            persona=persona, product=product,
-            quantity_unit=units.quantity_unit, first_example=example,
+            persona=persona, product=product, quantity_unit=units.quantity_unit,
         )
     return SYSTEM_TEMPLATE.format(
         persona=persona, product=product, quantity_unit=units.quantity_unit,
@@ -106,6 +106,7 @@ class ParsedResponse:
     truncated: bool  # a scratchpad was opened but never closed (hit max_tokens)
     quantity_from_reasoning: bool  # no number outside the scratchpad; low quality
     unit_mismatch: bool  # answered in another unit (e.g. pounds) and was converted
+    has_answer_line: bool = False  # an explicit 'ANSWER: n' line was found
 
     @property
     def parse_ok(self) -> bool:
@@ -188,6 +189,7 @@ def parse_response(text: str, units: Units | None = None) -> ParsedResponse:
         truncated=truncated,
         quantity_from_reasoning=from_reasoning,
         unit_mismatch=mismatch and usable,
+        has_answer_line=bool(_ANSWER_RE.search(answer_text)),
     )
 
 

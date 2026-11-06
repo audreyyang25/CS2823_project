@@ -58,6 +58,20 @@ If step 2 is interrupted or ends `INCOMPLETE`, run the same command again; it fi
 only the missing calls. To try another model, change `model.name` in `pilot_huit.yaml`
 **and** use a new `--out` folder (a folder refuses a changed config).
 
+**A2. Reasoning arms on HUIT** (same grid, paired random, 100 trials). Run the 1-trial smoke
+first: it prints token totals, so you can price the full run (~100x) before paying for it.
+```powershell
+# gpt-4o-mini PROMPTED to reason (visible reasoning in the `reasoning` column)
+python -m demand_sim.run --config configs/pilot_huit_cot_4omini.yaml --out results/smoke-cot-4omini --n-trials 1
+python -m demand_sim.run --config configs/pilot_huit_cot_4omini.yaml --out results/pilot-huit-paired-cot-4omini --n-trials 100
+python -m demand_sim.analyze results/pilot-huit-paired-cot-4omini
+
+# gpt-5-mini, a reasoning model at effort "low" (summaries in `reasoning_summary`)
+python -m demand_sim.run --config configs/pilot_huit_gpt5mini_low.yaml --out results/smoke-gpt5mini-low --n-trials 1
+python -m demand_sim.run --config configs/pilot_huit_gpt5mini_low.yaml --out results/pilot-huit-paired-gpt5mini-low --n-trials 100
+python -m demand_sim.analyze results/pilot-huit-paired-gpt5mini-low
+```
+
 **B. Qwen2.5-3B-Instruct with vLLM on C3 (`configs/pilot.yaml`):**
 ```powershell
 # 1. In run.sh, change the ACTIVE_CONFIG line to:
@@ -133,7 +147,9 @@ validation): set `model.backend: openai`, `model.base_url`, and `model.api_key_e
 ## Outputs (per run directory)
 
 - `responses.jsonl`: one row per (session, turn), with price, prev_price, parsed `quantity`,
-  `reasoning`, `answer_text`, `raw_response`, `truncated`, and seed. Written as each reply
+  `reasoning`, `answer_text`, `raw_response`, `truncated`, seed, and for API backends
+  `input_tokens` / `output_tokens` / `reasoning_tokens`, `hit_token_limit` and (reasoning
+  models) `reasoning_summary`. Written as each reply
   arrives; **row order is by turn, completion order within a turn**; key on `session_id` + `turn`.
 - `transcripts.jsonl`: one line per session — the `messages` the model actually saw, plus a
   `turns` list giving each week split into price / reasoning / answer / quantity

@@ -13,6 +13,7 @@ import random
 import statistics
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
 
 from .config import ExperimentConfig
 from .prompts import _unit_re
@@ -24,6 +25,22 @@ Message = dict[str, str]
 # analyze.py recovering them is a real test, not realistic rice demand.
 MOCK_REF_QUANTITY = {"low": 32.0, "high": 80.0}
 MOCK_ELASTICITY = {"low": -2.0, "high": -0.5}
+
+
+@dataclass
+class Reply:
+    """A reply plus what the API says about it. Backends may also return a bare str."""
+
+    text: str
+    reasoning_summary: str = ""  # readable summary of HIDDEN reasoning (Responses API)
+    input_tokens: int | None = None
+    output_tokens: int | None = None  # includes reasoning_tokens
+    reasoning_tokens: int | None = None
+    hit_token_limit: bool = False  # cut off by max_tokens / max_output_tokens
+
+
+def as_reply(reply: "str | Reply") -> Reply:
+    return reply if isinstance(reply, Reply) else Reply(text=reply)
 
 
 class Backend:
@@ -68,7 +85,13 @@ class VLLMBackend(Backend):
             use_tqdm=True,
             chat_template_kwargs=self.cfg.chat_template_kwargs or None,
         )
-        return [out.outputs[0].text for out in outputs]
+        return [
+            Reply(text=out.outputs[0].text,
+                  input_tokens=len(out.prompt_token_ids or []),
+                  output_tokens=len(out.outputs[0].token_ids or []),
+                  hit_token_limit=getattr(out.outputs[0], "finish_reason", None) == "length")
+            for out in outputs
+        ]
 
 
 class OpenAIBackend(Backend):
@@ -87,7 +110,13 @@ class OpenAIBackend(Backend):
             timeout=self.cfg.timeout,
         )
 
+        if self.cfg.reasoning_effort and (self.cfg.temperature != 1.0 or self.cfg.top_p != 1.0):
+            raise ValueError("reasoning models fix temperature=1 and top_p=1; set both to "
+                             "1.0 in the config so the saved rows describe what really ran")
+
     def _one(self, messages, seed):
+        if self.cfg.reasoning_effort:
+            return self._one_reasoning(messages)
         extra = {}
         if self.cfg.chat_template_kwargs:
             extra["extra_body"] = {"chat_template_kwargs": self.cfg.chat_template_kwargs}
@@ -100,14 +129,54 @@ class OpenAIBackend(Backend):
             seed=seed,
             **extra,
         )
-        return resp.choices[0].message.content or ""
+        usage = resp.usage
+        details = getattr(usage, "completion_tokens_details", None) if usage else None
+        return Reply(
+            text=resp.choices[0].message.content or "",
+            input_tokens=usage.prompt_tokens if usage else None,
+            output_tokens=usage.completion_tokens if usage else None,
+            reasoning_tokens=getattr(details, "reasoning_tokens", None),
+            hit_token_limit=resp.choices[0].finish_reason == "length",
+        )
+
+    def _one_reasoning(self, messages):
+        """Reasoning model via the Responses API, the only one that returns summaries.
+
+        No seed: the Responses API has none, so these rows are not reproducible by seed.
+        """
+        reasoning = {"effort": self.cfg.reasoning_effort}
+        if self.cfg.reasoning_summary:
+            reasoning["summary"] = self.cfg.reasoning_summary
+        resp = self.client.responses.create(
+            model=self.cfg.name,
+            input=messages,
+            max_output_tokens=self.cfg.max_tokens,
+            reasoning=reasoning,
+        )
+        summary = "\n\n".join(
+            part.text
+            for item in resp.output if item.type == "reasoning"
+            for part in (item.summary or [])
+        )
+        usage = resp.usage
+        details = getattr(usage, "output_tokens_details", None) if usage else None
+        incomplete = getattr(resp, "incomplete_details", None)
+        return Reply(
+            text=resp.output_text or "",
+            reasoning_summary=summary,
+            input_tokens=usage.input_tokens if usage else None,
+            output_tokens=usage.output_tokens if usage else None,
+            reasoning_tokens=getattr(details, "reasoning_tokens", None),
+            hit_token_limit=resp.status == "incomplete"
+            and getattr(incomplete, "reason", None) == "max_output_tokens",
+        )
 
     def generate(self, conversations, seeds):
         replies = [""] * len(conversations)
         for i, reply in self.generate_stream(conversations, seeds):
             if isinstance(reply, Exception):
                 raise reply
-            replies[i] = reply
+            replies[i] = reply.text
         return replies
 
     def generate_stream(self, conversations, seeds):

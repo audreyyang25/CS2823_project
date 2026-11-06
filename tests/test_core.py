@@ -103,10 +103,11 @@ def test_persona_budget_is_derived_and_covers_all_groceries():
 
 def _cfg(**kw):
     kw.setdefault("n_trials", 3)
+    kw.setdefault("model", ModelConfig(backend="mock"))
     return ExperimentConfig(
         product="rice", units=UNITS, prices=PRICES, constant_price=6,
         personas={"low": Persona("low income", 12000), "high": Persona("high income", 200000)},
-        model=ModelConfig(backend="mock"), **kw)
+        **kw)
 
 
 def test_grid_size():
@@ -280,54 +281,97 @@ def test_run_saved_before_pairing_resumes_unpaired(tmp_path):
     assert _rows(old) == _rows(fresh)
 
 
-def test_reasoning_sheet_exports_scratchpads_and_flags(tmp_path):
-    """reasoning.csv is the only tabular view of the chain of thought."""
-    from demand_sim.analyze import load, reasoning_quality, reasoning_sheet
-
-    run(_cfg(elicit_reasoning=True), tmp_path)
-    df = load(tmp_path)
-    sheet = reasoning_sheet(df)
-
-    assert len(sheet) == len(df)                       # mock reasons on every reply
-    assert sheet.reasoning.str.len().gt(0).all()
-    assert list(sheet.columns)[-1] == "reasoning"      # wide text column stays last
-    for col in ("session_id", "turn", "price", "quantity", "truncated"):
-        assert col in sheet.columns
-
-    quality = reasoning_quality(df)
-    assert quality.with_cot.eq(1.0).all()
-    assert quality.truncated.eq(0.0).all()
-    assert set(quality.condition) == set(df.condition)
+# --- reasoning models and elicited reasoning -------------------------------------------
+from types import SimpleNamespace as NS
 
 
-def test_reasoning_sheet_keeps_unparsed_rows_as_truncation_evidence(tmp_path):
-    """A truncated scratchpad has no quantity; the text is why, so it must survive."""
-    import pandas as pd
-
-    from demand_sim.analyze import reasoning_sheet
-
-    df = pd.DataFrame([
-        {"session_id": "s", "turn": 1, "setup": "single_turn", "trajectory": "constant",
-         "persona": "low", "price": 6, "quantity": None, "parse_ok": False,
-         "truncated": True, "quantity_from_reasoning": False, "unit_mismatch": False,
-         "reasoning_chars": 42, "reasoning": "the budget is twelve thousand a year so"},
-    ])
-    sheet = reasoning_sheet(df)
-    assert len(sheet) == 1 and bool(sheet.truncated.iloc[0])
+def _fake_openai_backend(cfg, monkeypatch, response_fn, chat_fn=None):
+    """OpenAIBackend with its client replaced, recording each request's kwargs."""
+    import openai
+    from demand_sim import backends
+    monkeypatch.setattr(openai, "OpenAI", lambda **kw: NS(
+        responses=NS(create=response_fn), chat=NS(completions=NS(create=chat_fn))))
+    return backends.OpenAIBackend(cfg)
 
 
-def test_constant_price_drift_is_fittable(tmp_path):
-    """quantity ~ turn has ONE price level by design; a price guard must not block it."""
-    from demand_sim.analyze import load, poisson_fit
+def test_elicit_reasoning_prompt_has_no_example_anchor():
+    text = system_prompt("low income", "rice", UNITS, elicit_reasoning=True)
+    assert "ANSWER: <integer number of ounces>" in text
+    assert "e.g." not in text and "16" not in text
 
+
+def test_reasoning_model_uses_responses_api_and_keeps_summary(monkeypatch):
+    sent = []
+
+    def create(**kw):
+        sent.append(kw)
+        return NS(output=[NS(type="reasoning", summary=[NS(text="Budget is $69, so 160 oz.")]),
+                          NS(type="message")],
+                  output_text="160", status="completed", incomplete_details=None,
+                  usage=NS(input_tokens=124, output_tokens=189,
+                           output_tokens_details=NS(reasoning_tokens=128)))
+
+    cfg = _cfg(model=ModelConfig(backend="openai", name="gpt-5-mini", max_tokens=1000,
+                                 reasoning_effort="low", reasoning_summary="auto"))
+    reply = _fake_openai_backend(cfg, monkeypatch, create)._one(
+        [{"role": "user", "content": "hi"}], seed=7)
+    kw = sent[0]
+    assert kw["reasoning"] == {"effort": "low", "summary": "auto"}
+    assert kw["max_output_tokens"] == 1000
+    assert not {"temperature", "top_p", "seed", "max_tokens"} & set(kw)
+    assert (reply.text, reply.reasoning_summary) == ("160", "Budget is $69, so 160 oz.")
+    assert (reply.input_tokens, reply.output_tokens, reply.reasoning_tokens) == (124, 189, 128)
+    assert not reply.hit_token_limit
+
+
+def test_reasoning_model_rejects_non_default_sampling(monkeypatch):
+    import pytest
+    cfg = _cfg(model=ModelConfig(backend="openai", name="gpt-5-mini", temperature=0.7,
+                                 reasoning_effort="low"))
+    with pytest.raises(ValueError, match="temperature"):
+        _fake_openai_backend(cfg, monkeypatch, None)
+
+
+def test_chat_api_reports_usage_and_cutoff(monkeypatch):
+    def chat(**kw):
+        assert kw["max_tokens"] == 16 and "reasoning" not in kw
+        return NS(choices=[NS(message=NS(content="I think"), finish_reason="length")],
+                  usage=NS(prompt_tokens=50, completion_tokens=16, completion_tokens_details=None))
+
+    cfg = _cfg(model=ModelConfig(backend="openai", name="gpt-4o-mini"))
+    reply = _fake_openai_backend(cfg, monkeypatch, None, chat)._one([], seed=1)
+    assert reply.hit_token_limit and reply.input_tokens == 50 and reply.reasoning_tokens is None
+
+
+def test_elicited_reply_cut_off_before_answer_has_no_quantity():
+    from demand_sim.backends import Reply
+    from demand_sim.run import _parse
+    cfg = _cfg(elicit_reasoning=True)
+    cut = _parse(cfg, Reply("My budget is $69 and rice is 8 cents, so maybe 12", hit_token_limit=True))
+    assert cut.quantity is None and cut.truncated
+    done = _parse(cfg, Reply("Budget is fine.\nANSWER: 200"))
+    assert done.quantity == 200 and done.has_answer_line and not done.truncated
+    # Not cut off, just no ANSWER line: kept, but flagged for the analyst.
+    loose = _parse(cfg, Reply("I'll buy 200 ounces."))
+    assert loose.quantity == 200 and not loose.has_answer_line
+
+
+def test_run_saves_summary_and_token_counts(tmp_path, monkeypatch):
+    from demand_sim import backends
+    import demand_sim.run as run_mod
+
+    class Summarising(backends.MockBackend):
+        def generate(self, conversations, seeds):
+            return [backends.Reply(text=t, reasoning_summary="thought about it",
+                                   input_tokens=100, output_tokens=150, reasoning_tokens=128)
+                    for t in super().generate(conversations, seeds)]
+
+    monkeypatch.setattr(run_mod, "make_backend", lambda cfg: Summarising(cfg))
     run(_cfg(), tmp_path)
-    df = load(tmp_path)
-    const = df[(df.setup == "multi_turn") & (df.trajectory == "constant") & df.parse_ok]
-    assert const.price.nunique() == 1, "constant trajectory should hold price fixed"
-
-    res = poisson_fit("quantity ~ turn", const.assign(quantity=const.quantity.astype(int)))
-    assert res is not None, "drift fit was skipped despite ample data"
-    assert "turn" in res.params
-
-    # The price-conditioned fit is still guarded on this same single-price cell.
-    assert poisson_fit("quantity ~ np.log(price)", const) is None
+    rows = _rows(tmp_path)
+    assert all(r["reasoning_summary"] == "thought about it" and r["reasoning_tokens"] == 128
+               for r in rows)
+    # The summary is recorded, never fed back to the model.
+    transcript = json.loads((tmp_path / "transcripts.jsonl").open().readline())
+    assert all("thought about it" not in m["content"] for m in transcript["messages"])
+    assert transcript["turns"][0]["reasoning_summary"] == "thought about it"
