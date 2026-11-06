@@ -375,3 +375,83 @@ def test_run_saves_summary_and_token_counts(tmp_path, monkeypatch):
     transcript = json.loads((tmp_path / "transcripts.jsonl").open().readline())
     assert all("thought about it" not in m["content"] for m in transcript["messages"])
     assert transcript["turns"][0]["reasoning_summary"] == "thought about it"
+
+
+# --- LLM-as-judge over the chain of thought -------------------------------------
+
+def test_judge_parses_fenced_and_messy_json():
+    from demand_sim.judge import parse_judgement
+
+    fenced = '```json\n{"strategies": ["budget_division"], ' \
+             '"primary_strategy": "budget_division", "spend_target_usd": 10, ' \
+             '"rationale": "divided $10 by the price"}\n```'
+    fields, ok = parse_judgement(fenced)
+    assert ok and fields["spend_target_usd"] == 10.0
+    assert fields["primary_strategy"] == "budget_division"
+
+    chatty = 'Sure! Here is my coding:\n{"primary_strategy": "arbitrary", ' \
+             '"strategies": [], "rationale": "no derivation"} Hope that helps!'
+    fields, ok = parse_judgement(chatty)
+    assert ok and fields["primary_strategy"] == "arbitrary"
+    # A primary label omitted from `strategies` is still the operative one.
+    assert fields["strategies"] == ["arbitrary"]
+
+    # Unparseable and invalid-label replies are flagged, never raised.
+    assert parse_judgement("I cannot determine this.") == ({}, False)
+    _, ok = parse_judgement('{"primary_strategy": "made_up_label", "strategies": []}')
+    assert not ok
+
+
+def test_judge_verification_checks_the_arithmetic():
+    """The judge's spend target is only believed when it reproduces the quantity."""
+    from demand_sim.judge import verify
+
+    # $10 at 4 cents/oz buys 250 oz: the judge's account is confirmed.
+    good = verify({"price": 4, "quantity": 250}, {"spend_target_usd": 10.0})
+    assert good["implied_quantity"] == 250.0
+    assert good["spend_target_explains_quantity"] is True
+
+    # Same claim against a quantity it cannot explain.
+    bad = verify({"price": 4, "quantity": 900}, {"spend_target_usd": 10.0})
+    assert bad["spend_target_explains_quantity"] is False
+
+    # No target reported is "not applicable", NOT a failed check.
+    none = verify({"price": 4, "quantity": 250}, {"spend_target_usd": None})
+    assert none["spend_target_explains_quantity"] is None
+
+
+def test_judge_limit_samples_across_conditions_and_resumes(tmp_path):
+    from demand_sim.judge import judge_run
+    from demand_sim.config import ModelConfig
+
+    run(_cfg(elicit_reasoning=True), tmp_path)
+    judge = ModelConfig(backend="mock", name="mock-judge")
+
+    out = judge_run(tmp_path, judge, limit=40)
+    first = [json.loads(line) for line in out.open()]
+    assert len(first) == 40
+    # A head(40) of a turn-ordered file would miss conditions; a sample must not.
+    assert len({r["trajectory"] for r in first}) > 1
+
+    # Re-running the same limit is a no-op, and a larger limit NESTS the first sample.
+    judge_run(tmp_path, judge, limit=40)
+    assert len([1 for _ in out.open()]) == 40
+    judge_run(tmp_path, judge, limit=80)
+    rows = [json.loads(line) for line in out.open()]
+    assert len(rows) == 80
+    keys = [(r["session_id"], r["turn"]) for r in rows]
+    assert len(set(keys)) == 80, "a resumed judge pass must not duplicate rows"
+    assert set((r["session_id"], r["turn"]) for r in first) <= set(keys)
+
+
+def test_judge_skips_replies_with_no_reasoning(tmp_path):
+    """Without a scratchpad there is no stated reason, so there is nothing to judge."""
+    from demand_sim.judge import judge_run, reasoning_text
+    from demand_sim.config import ModelConfig
+
+    run(_cfg(), tmp_path)  # elicit_reasoning off -> no reasoning text
+    rows = [json.loads(line) for line in (tmp_path / "responses.jsonl").open()]
+    assert not any(reasoning_text(r) for r in rows)
+
+    out = judge_run(tmp_path, ModelConfig(backend="mock", name="mock-judge"))
+    assert not out.exists() or sum(1 for _ in out.open()) == 0

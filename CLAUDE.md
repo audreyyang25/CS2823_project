@@ -125,6 +125,28 @@ because answers within one chat are not independent. It builds a `condition` col
 constant-price condition has no price variation and is skipped by the elasticity fits by
 design.
 
+**`judge.py` is an LLM-as-judge over the scratchpads: *why* that number, not what.** It reads
+a finished run dir, labels each reply's `reasoning` (or `reasoning_summary`, so both the
+`elicit_reasoning` and reasoning-model arms work from one command) with a strategy from a
+taxonomy read off real output, and writes `judgements.jsonl` / `judgements.csv` /
+`judge_report.txt`. Three things are load-bearing:
+
+- **It extracts `spend_target_usd` as a number, so the judge is falsifiable.** If it says the
+  model aimed at $10 and the reply bought 250 oz at 4 c/oz, `verify()` confirms
+  10 * 100 / 4 == 250. `judge_report.txt` prints that agreement rate; a low rate means the
+  strategy shares are not to be trusted. An LLM grading free text is otherwise unfalsifiable.
+- **`--limit N` samples by hash, not `head(N)`**, because `responses.jsonl` is turn-ordered so
+  a head would be nearly all week 1. The sample is chosen before already-judged rows are
+  subtracted, so `--limit` names the same rows every pass and a larger limit nests the
+  smaller one. Passes are resumable and flushed per label.
+- **Judging on C3 needs the input staged into `c3_judge/<run>/`.** `.c3ignore` excludes
+  `results/`, so a job reading straight from it would upload with no data and judge zero rows
+  in silence. `judge.sh` is a separate entry point (set `script: judge.sh` in `.c3`) and fails
+  loudly when the staged folder is missing. Llama-3.1-8B-Instruct is **gated** (anonymous
+  fetch returns 401) so it needs `HF_TOKEN` in `.env`; `NousResearch/Meta-Llama-3.1-8B-Instruct`
+  is an ungated mirror of the same weights. Llama-3.3-70B cannot run (141 GB vs the 80 GB
+  ceiling, no multi-GPU).
+
 ## C3
 
 C3 GPU-job facts (`run.sh`, `c3env/`, `.c3`, the vLLM pin, deploy/resume) live in the
