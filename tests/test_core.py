@@ -278,3 +278,56 @@ def test_run_saved_before_pairing_resumes_unpaired(tmp_path):
     assert run(_cfg(n_trials=4), old) == 0  # default config, yet extends cleanly
     run(_cfg(n_trials=4, paired_random=False), fresh)
     assert _rows(old) == _rows(fresh)
+
+
+def test_reasoning_sheet_exports_scratchpads_and_flags(tmp_path):
+    """reasoning.csv is the only tabular view of the chain of thought."""
+    from demand_sim.analyze import load, reasoning_quality, reasoning_sheet
+
+    run(_cfg(elicit_reasoning=True), tmp_path)
+    df = load(tmp_path)
+    sheet = reasoning_sheet(df)
+
+    assert len(sheet) == len(df)                       # mock reasons on every reply
+    assert sheet.reasoning.str.len().gt(0).all()
+    assert list(sheet.columns)[-1] == "reasoning"      # wide text column stays last
+    for col in ("session_id", "turn", "price", "quantity", "truncated"):
+        assert col in sheet.columns
+
+    quality = reasoning_quality(df)
+    assert quality.with_cot.eq(1.0).all()
+    assert quality.truncated.eq(0.0).all()
+    assert set(quality.condition) == set(df.condition)
+
+
+def test_reasoning_sheet_keeps_unparsed_rows_as_truncation_evidence(tmp_path):
+    """A truncated scratchpad has no quantity; the text is why, so it must survive."""
+    import pandas as pd
+
+    from demand_sim.analyze import reasoning_sheet
+
+    df = pd.DataFrame([
+        {"session_id": "s", "turn": 1, "setup": "single_turn", "trajectory": "constant",
+         "persona": "low", "price": 6, "quantity": None, "parse_ok": False,
+         "truncated": True, "quantity_from_reasoning": False, "unit_mismatch": False,
+         "reasoning_chars": 42, "reasoning": "the budget is twelve thousand a year so"},
+    ])
+    sheet = reasoning_sheet(df)
+    assert len(sheet) == 1 and bool(sheet.truncated.iloc[0])
+
+
+def test_constant_price_drift_is_fittable(tmp_path):
+    """quantity ~ turn has ONE price level by design; a price guard must not block it."""
+    from demand_sim.analyze import load, poisson_fit
+
+    run(_cfg(), tmp_path)
+    df = load(tmp_path)
+    const = df[(df.setup == "multi_turn") & (df.trajectory == "constant") & df.parse_ok]
+    assert const.price.nunique() == 1, "constant trajectory should hold price fixed"
+
+    res = poisson_fit("quantity ~ turn", const.assign(quantity=const.quantity.astype(int)))
+    assert res is not None, "drift fit was skipped despite ample data"
+    assert "turn" in res.params
+
+    # The price-conditioned fit is still guarded on this same single-price cell.
+    assert poisson_fit("quantity ~ np.log(price)", const) is None

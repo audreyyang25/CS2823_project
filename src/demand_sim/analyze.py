@@ -194,6 +194,51 @@ def plot(summary: pd.DataFrame, path: Path, labels: tuple[str, str] = ("price", 
     fig.savefig(path, dpi=150)
 
 
+# Columns of reasoning.csv, in order. The scratchpad text goes last because it is
+# thousands of characters wide and would push every other column off screen.
+COT_COLUMNS = [
+    "session_id", "turn", "setup", "trajectory", "persona", "price", "quantity",
+    "parse_ok", "truncated", "quantity_from_reasoning", "unit_mismatch",
+    "reasoning_chars", "reasoning",
+]
+
+
+def reasoning_sheet(df: pd.DataFrame) -> pd.DataFrame:
+    """One row per reply that carried a scratchpad, newest column order for reading.
+
+    Reasoning models answer with the chain of thought inline, so this is the only
+    place the scratchpad is readable as a table -- `summary.csv` keeps just its mean
+    length. Rows that failed to parse are kept deliberately: for a reasoning model a
+    missing quantity usually means the scratchpad ran past `model.max_tokens`, and the
+    text is the evidence for that.
+    """
+    cot = df[df.reasoning_chars > 0].copy()
+    cols = [c for c in COT_COLUMNS if c in cot.columns]
+    return cot[cols].sort_values(["session_id", "turn"])
+
+
+def reasoning_quality(df: pd.DataFrame) -> pd.DataFrame:
+    """Per-condition scratchpad diagnostics: is the chain of thought usable at all?
+
+    `truncated` and `from_scratchpad` are the two that invalidate a run rather than
+    merely annotate it -- the first means the thought was cut off mid-sentence, the
+    second that no answer survived outside it, so the number was salvaged from prose.
+    """
+    g = df.groupby("condition")
+    out = pd.DataFrame({
+        "n": g.size(),
+        "with_cot": g.apply(lambda x: (x.reasoning_chars > 0).mean(), include_groups=False),
+        "mean_chars": g.apply(
+            lambda x: x.loc[x.reasoning_chars > 0, "reasoning_chars"].mean(),
+            include_groups=False),
+        "max_chars": g.reasoning_chars.max(),
+        "truncated": g.truncated.mean(),
+        "from_scratchpad": g.quantity_from_reasoning.mean(),
+        "parse_rate": g.parse_ok.mean(),
+    })
+    return out.reset_index()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_dir", type=Path)
@@ -217,6 +262,19 @@ def main() -> None:
     el = elasticities(ok)
     el.to_csv(run_dir / "elasticities.csv", index=False)
     arc_elasticities(summary).to_csv(run_dir / "arc_elasticities.csv", index=False)
+    # Written only when a scratchpad was actually captured, so a non-reasoning run
+    # does not gain two empty files.
+    if "reasoning_chars" in df and (df.reasoning_chars > 0).any():
+        sheet = reasoning_sheet(df)
+        sheet.to_csv(run_dir / "reasoning.csv", index=False)
+        quality = reasoning_quality(df)
+        quality.to_csv(run_dir / "reasoning_quality.csv", index=False)
+        print(f"\nwrote reasoning.csv ({len(sheet)} scratchpads, "
+              f"{sheet.reasoning_chars.sum() / 1e6:.1f}M chars)")
+        print(quality.to_string(index=False, float_format="%.3f"))
+        if quality.truncated.max() > 0.02:
+            print("WARNING: scratchpads are hitting model.max_tokens; raise it and "
+                  "rerun before reading any elasticity from this run")
     tests = hypothesis_tests(ok)
     (run_dir / "tests.txt").write_text(tests)
     labels = axis_labels(run_dir)
