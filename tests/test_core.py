@@ -455,3 +455,31 @@ def test_judge_skips_replies_with_no_reasoning(tmp_path):
 
     out = judge_run(tmp_path, ModelConfig(backend="mock", name="mock-judge"))
     assert not out.exists() or sum(1 for _ in out.open()) == 0
+
+
+def test_judge_unwraps_a_reply_object(tmp_path):
+    """Backends yield Reply, not str. The mock judge returns str, so this is the guard."""
+    from demand_sim.backends import Backend, Reply
+    from demand_sim.config import ModelConfig
+    from demand_sim.judge import judge_run
+    import demand_sim.judge as judge_mod
+
+    class ReplyJudge(Backend):
+        def generate(self, conversations, seeds):
+            return [Reply(text='{"strategies": ["arbitrary"], '
+                               '"primary_strategy": "arbitrary", "rationale": "r"}',
+                          output_tokens=20, hit_token_limit=False)
+                    for _ in conversations]
+
+    run(_cfg(elicit_reasoning=True), tmp_path)
+    original = judge_mod.make_judge
+    judge_mod.make_judge = lambda model: ReplyJudge()
+    try:
+        out = judge_run(tmp_path, ModelConfig(backend="mock", name="reply-judge"), limit=5)
+    finally:
+        judge_mod.make_judge = original
+
+    rows = [json.loads(line) for line in out.open()]
+    assert len(rows) == 5
+    assert all(r["judge_parse_ok"] for r in rows), "a Reply must parse like a str"
+    assert all(r["judge_output_tokens"] == 20 for r in rows)

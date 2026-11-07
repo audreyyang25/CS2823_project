@@ -41,7 +41,7 @@ from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
-from .backends import Backend, make_backend
+from .backends import Backend, as_reply, make_backend
 from .config import ExperimentConfig, ModelConfig
 from .run import stable_int
 
@@ -314,7 +314,12 @@ def judge_run(
                 print(f"  [call failed, left for a rerun] {row['session_id']} t{row['turn']}: "
                       f"{type(reply).__name__}")
                 continue
-            judged, ok = parse_judgement(reply)
+            # Backends yield a Reply carrying token counts (a bare str for the mock),
+            # so unwrap before parsing. `hit_token_limit` is kept because a judgement
+            # cut off by max_tokens is the likeliest cause of unparseable JSON, and
+            # that is a cap to raise rather than a prompt to rewrite.
+            reply = as_reply(reply)
+            judged, ok = parse_judgement(reply.text)
             n_bad += not ok
             record = {
                 "session_id": row["session_id"], "turn": row["turn"],
@@ -322,6 +327,8 @@ def judge_run(
                 "persona": row["persona"], "price": row["price"],
                 "quantity": row["quantity"], "trial": row.get("trial"),
                 "judge_model": model.name, "judge_parse_ok": ok,
+                "judge_hit_token_limit": reply.hit_token_limit,
+                "judge_output_tokens": reply.output_tokens,
                 **judged, **verify(row, judged),
                 "reasoning_chars": row.get("reasoning_chars", len(reasoning_text(row))),
             }
@@ -342,6 +349,9 @@ def summarize(path: Path) -> tuple["object", str]:
 
     lines = [f"{len(df)} judgements, {df.judge_parse_ok.mean():.1%} parsed, "
              f"judge = {df.judge_model.iloc[0]}", ""]
+    if "judge_hit_token_limit" in df and df.judge_hit_token_limit.any():
+        lines += [f"WARNING: {df.judge_hit_token_limit.sum()} judgements were cut off by "
+                  f"--max-tokens; raise it rather than rewriting the prompt", ""]
 
     lines.append("== primary strategy share, by condition ==")
     share = (ok.groupby("condition").primary_strategy.value_counts(normalize=True)
@@ -421,12 +431,22 @@ def main() -> None:
     )
     path = judge_run(args.run_dir, model, limit=args.limit, out_name=args.out)
 
+    # The summary is pandas/CPU work, and `c3env` carries vLLM but not the analysis
+    # extras -- there is no reason to put pandas on a GPU node for an aggregation. The
+    # labels in judgements.jsonl are the artifact and are already flushed, so a missing
+    # pandas must not fail the job after the GPU work is paid for: summarise locally
+    # from the pulled file instead.
+    try:
+        import pandas as pd
+    except ImportError:
+        print(f"\nwrote {path.name} ({sum(1 for _ in path.open())} labels).")
+        print("pandas is not installed here (expected inside a C3 job); summarise after "
+              f"pulling with:\n  python -m demand_sim.judge_report {args.run_dir}")
+        return
+
     _, report = summarize(path)
     (args.run_dir / "judge_report.txt").write_text(report, encoding="utf-8")
-    import pandas as pd
-
-    df = pd.read_json(path, lines=True)
-    df.to_csv(args.run_dir / "judgements.csv", index=False)
+    pd.read_json(path, lines=True).to_csv(args.run_dir / "judgements.csv", index=False)
     print("\n" + report)
     print(f"\nwrote {path.name}, judgements.csv and judge_report.txt in {args.run_dir}")
 

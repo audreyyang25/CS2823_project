@@ -14,8 +14,8 @@
 # Trade-off: nextgen supports only legacy storage, so every deploy needs
 # --storage=legacy and there is no persistent workspace to cache weights between jobs.
 project: llm-demand-curves
-script: run.sh
-hardware: l40           # 48 GB VRAM; fits Qwen2.5 up to ~14B in bf16
+script: judge.sh
+hardware: a100-80gb-pcie   # l40 and h100 both UNAVAILABLE on nextgen 2026-11-06; nextgen is the only provider with verified HF egress
 time: "04:00:00"
 provider: nextgen
 

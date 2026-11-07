@@ -11,10 +11,18 @@ cd "$(dirname "$0")"
 
 # The run to judge, as staged under c3_judge/ (see INPUT below), and the judge model.
 ACTIVE_RUN="pilot-huit-paired-cot-4omini"
-ACTIVE_JUDGE="meta-llama/Llama-3.1-8B-Instruct"   # gated; needs HF_TOKEN in .env
-# Ungated mirror of identical weights, if the HF licence is not accepted on this account:
-#   ACTIVE_JUDGE="NousResearch/Meta-Llama-3.1-8B-Instruct"
+# Ungated mirror: all four shard sizes match meta-llama/Llama-3.1-8B-Instruct exactly,
+# and it needs no HF_TOKEN, so the job cannot fail on a 401 and no secret has to be
+# uploaded to C3. Switch to the gated original only if the paper needs that provenance:
+#   ACTIVE_JUDGE="meta-llama/Llama-3.1-8B-Instruct"   # needs HF_TOKEN in .env
 # Llama-3.3-70B-Instruct (141 GB) cannot run: 80 GB ceiling, no multi-GPU profiles.
+ACTIVE_JUDGE="NousResearch/Meta-Llama-3.1-8B-Instruct"
+
+# Rows to judge, or empty for all of them. THIS MUST BE SET HERE, in the file: C3 has
+# no way to pass an environment variable into a job, so `LIMIT=200 c3 deploy` sets it
+# only in the local CLI and the job would silently judge all 6000 rows instead. Start
+# at 200 to measure the judge's JSON parse rate before paying for the full pass.
+ACTIVE_LIMIT="200"
 
 # JUDGING INPUT TRAVELS UP WITH THE REPO. `.c3ignore` excludes results/, so a judge job
 # that read straight from results/ would upload with NO input and cheerfully judge zero
@@ -25,13 +33,14 @@ ACTIVE_JUDGE="meta-llama/Llama-3.1-8B-Instruct"   # gated; needs HF_TOKEN in .en
 # feed the job nothing.
 RUN="${RUN:-$ACTIVE_RUN}"
 JUDGE="${JUDGE:-$ACTIVE_JUDGE}"
-LIMIT="${LIMIT:-}"                 # e.g. LIMIT=200 for a cheap shakeout
+LIMIT="${LIMIT:-$ACTIVE_LIMIT}"    # local override only; on C3 see ACTIVE_LIMIT above
 INPUT="c3_judge/$RUN"
 OUT_ROOT="${C3_ARTIFACTS_DIR:-results}"
 OUT="$OUT_ROOT/$RUN"
 
 echo "run to judge: $RUN"
 echo "judge model:  $JUDGE"
+echo "rows:         ${LIMIT:-all}"
 
 if [[ ! -f "$INPUT/responses.jsonl" ]]; then
   echo "ERROR: no $INPUT/responses.jsonl in the upload." >&2
