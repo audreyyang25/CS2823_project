@@ -22,7 +22,7 @@ ACTIVE_JUDGE="NousResearch/Meta-Llama-3.1-8B-Instruct"
 # no way to pass an environment variable into a job, so `LIMIT=200 c3 deploy` sets it
 # only in the local CLI and the job would silently judge all 6000 rows instead. Start
 # at 200 to measure the judge's JSON parse rate before paying for the full pass.
-ACTIVE_LIMIT="200"
+ACTIVE_LIMIT=""
 
 # JUDGING INPUT TRAVELS UP WITH THE REPO. `.c3ignore` excludes results/, so a judge job
 # that read straight from results/ would upload with NO input and cheerfully judge zero
