@@ -1,0 +1,73 @@
+6000 judgements, 99.8% parsed, judge = NousResearch/Meta-Llama-3.1-8B-Instruct
+
+== primary strategy share, by condition ==
+primary_strategy         anchor_prior_quantity  arbitrary  budget_division  household_need  price_comparison  round_number_converted  round_number_direct  stockpiling
+condition                                                                                                                                                             
+multi_turn/constant                      0.477      0.000            0.330           0.019             0.004                   0.013                0.110        0.047
+multi_turn/deflationary                  0.035      0.000            0.534           0.013             0.010                   0.013                0.156        0.238
+multi_turn/inflationary                  0.081      0.002            0.611           0.079             0.038                   0.011                0.153        0.025
+multi_turn/random                        0.042      0.002            0.560           0.042             0.018                   0.018                0.198        0.122
+single_turn                              0.000      0.001            0.598           0.058             0.001                   0.038                0.267        0.037
+
+== primary strategy share, by persona ==
+primary_strategy  anchor_prior_quantity  arbitrary  budget_division  household_need  price_comparison  round_number_converted  round_number_direct  stockpiling
+persona                                                                                                                                                        
+high                              0.176      0.002            0.190           0.085             0.028                   0.037                0.308        0.175
+low                               0.078      0.000            0.862           0.000             0.001                   0.000                0.045        0.013
+
+== verification: does the stated dollar target explain the quantity? ==
+  judge named a spend target on 3335/5988 judged replies (55.7%)
+  target * 100 / price lands within 5% of the actual quantity: 78.4%
+  (a low rate means the judge's reading is NOT confirmed by the numbers;
+   treat the strategy shares above as unreliable if so)
+
+== self-invented spend target, by persona and price ==
+               count  median    std  nunique
+persona price                               
+high    3         55    12.0  67.32       22
+        4         67    12.8  93.26       24
+        5         71    10.0  80.28       20
+        6        128     9.6  65.21       26
+        8         67    12.8  62.91       25
+        10        78    16.0  77.55       22
+low     3        392    10.0  13.27       42
+        4        389    10.0  12.62       37
+        5        394    10.0  13.19       35
+        6        904     8.0  13.75       58
+        8        395     6.9  12.44       42
+        10       395     6.9  10.83       30
+
+  spend target was justified (model said where it came from): 100.0%
+
+== reasoning features ==
+cites_prior_week    0.363
+shows_arithmetic    0.582
+mentions_budget     0.938
+
+== answered via a round number in another unit: 1329/5988 (22.2%) ==
+
+== sample rationales, by primary strategy ==
+  [anchor_prior_quantity] n=760
+      The shopper chose 100 ounces because it's the same quantity they bought last week, and they want to maintain a good supply without overstretching thei
+      The shopper increased the quantity from last week's purchase due to the significant cost savings at the lower price.
+  [arbitrary] n=5
+      The shopper chose a large quantity because the price is very low and they have a high income with minimal spending constraints.
+      The shopper chose a significant quantity, but not as much as last time, due to the slightly higher price.
+  [budget_division] n=3153
+      The shopper chose a substantial quantity due to the low price and high income, considering it a practical and affordable option.
+      The shopper decided to spend $5 on rice, which would allow for 166.67 ounces, a manageable amount that leaves room for other necessities.
+  [household_need] n=254
+      The shopper chose 100 ounces because it's a practical amount to have on hand, considering its household needs and the versatility of rice.
+      The shopper chose 50 ounces because they considered how much rice they truly need, given the price increase and their high income.
+  [price_comparison] n=85
+      The shopper wants to stock up on rice while being mindful of the price increase and their household's needs.
+      The shopper chose 100 ounces because it's a large quantity that fits their high-income household's needs and budget, and the price is very affordable.
+  [round_number_converted] n=112
+      The shopper chose 320 ounces because it's a sufficient quantity to meet household needs and allow for ample usage in meals.
+      The shopper chose 96 ounces because it's a good balance between household needs and the price increase.
+  [round_number_direct] n=1058
+      The shopper chose 100 ounces because it's a moderate amount that fits within their budget.
+      A reasonable quantity is 1000 ounces, as it allows for bulk purchase without overdoing it.
+  [stockpiling] n=561
+      The shopper wants to stock up on rice to ensure a well-stocked pantry, and estimates 100 ounces will last a month or two.
+      The shopper wants to stock up on rice because it's a great value and a pantry staple, and 150 ounces is a quantity that allows them to take advantage 
