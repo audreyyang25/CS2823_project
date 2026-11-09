@@ -188,9 +188,17 @@ The full 100-trial pilot is **done**: job `job_1793815072136_xewsay` (2026-11-04
 time for £0.12. `configs/smoke.yaml` is its shakeout.
 
 The **Qwen3 reasoning arm is built but not yet run** (2026-11-09). `run.sh` now points at
-`configs/smoke-qwen3.yaml` and the Qwen3 ladder, and `.c3` at `a100-80gb-pcie` with an
-08:00:00 limit — l40 returned `503 PROVIDER_UNAVAILABLE` on 2026-11-07, and a thinking run
-is decode-bound, so the 80 GB card's much larger KV cache is what keeps vLLM's batch wide.
+`configs/smoke-qwen3.yaml` and the Qwen3 ladder, and `.c3` at `l40` with an 08:00:00 limit.
+**nextgen capacity moves in both directions and is the first thing to check on a deploy
+failure, not the last**: l40 returned `503 PROVIDER_UNAVAILABLE` on 2026-11-07 while a100
+was fine, then a100 returned `GPU_OUT_OF_STOCK` on 2026-11-09 while l40 was back to HIGH.
+Run `c3 list -al` before theorising. Only nextgen reaches huggingface.co, so crusoe's
+available A100s are useless (no DNS) and nebius h100 at £4.28 is the sole untried fallback.
+A thinking run is decode-bound, and on 48 GB Qwen3-14B's weights leave ~14 GB of KV cache
+against ~42 GB on an 80 GB card, so the configs stop over-reserving context instead:
+`max_model_len` is 5120, from measurement — the longest context the grid can produce is a
+week-6 history (~370 tokens) plus the generation cap, ~3440 even at the smoke's 3072 — where
+the 8192 it replaced was over 2x what the experiment can use.
 Sizes are `Qwen/Qwen3-{4B,8B,14B}` (4.02B / 8.19B / 14.77B, 8.0 / 16.4 / 29.5 GB bf16): the
 closest reasoning-capable Qwen sizes to the 3B/7B/14B ladder, and the newest Qwen generation
 that still ships all three — Qwen3.5 has 4B and 9B but no 14B, and Qwen3.8 dropped all of

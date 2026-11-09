@@ -68,6 +68,13 @@ model:
   min_p: 0.0
   max_tokens: 3072          # ABOVE the full run's 2048 on purpose -- see point 1
   vllm_kwargs:
-    max_model_len: 8192
-    gpu_memory_utilization: 0.90
+    # 5120, not 8192: the longest context the experiment can produce is a week-6
+    # history (~370 tokens) plus the generation cap, i.e. ~3440 even at the smoke's
+    # 3072. On a 48 GB L40, Qwen3-14B's 29.5 GB of weights leave only ~14 GB of KV
+    # cache, so an 8192 ceiling reserves blocks per sequence that nothing ever uses
+    # and narrows the batch vLLM can keep in flight. Raise it only if a real reply
+    # is cut off by the CONTEXT rather than by max_tokens -- that shows up as
+    # truncation that a bigger max_tokens does NOT fix.
+    max_model_len: 5120
+    gpu_memory_utilization: 0.93
   chat_template_kwargs: {enable_thinking: true}
