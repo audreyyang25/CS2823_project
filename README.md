@@ -154,7 +154,10 @@ validation): set `model.backend: openai`, `model.base_url`, and `model.api_key_e
 - `transcripts.jsonl`: one line per session — the `messages` the model actually saw, plus a
   `turns` list giving each week split into price / reasoning / answer / quantity
 - after `analyze`: `summary.csv`, `elasticities.csv`, `arc_elasticities.csv`, `tests.txt`, `demand_curves.png` (personas on one shared y scale) and
-  `demand_curves_own_y.png` (each persona's y-axis fitted to its own data)
+  `demand_curves_own_y.png` (each persona's y-axis fitted to its own data); each also comes as
+  `_demeaned` (minus q0, the persona's `multi_turn/constant` mean at the reference price) and
+  `_ratio` (divided by q0, log-log, with ε = 0 and ε = −1 guides through q0);
+  `first_exposure.txt` (week-1 quantities and elasticity; see `FIRST_EXPOSURE.md`)
 
 ## Design notes
 

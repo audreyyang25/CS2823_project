@@ -3,8 +3,9 @@
 Usage:
     python -m demand_sim.analyze results/pilot
 
-Writes summary.csv, elasticities.csv, arc_elasticities.csv, tests.txt and
-demand_curves.png into the run directory.
+Writes summary.csv, elasticities.csv, arc_elasticities.csv, tests.txt,
+first_exposure.txt and the demand_curves*.png family (raw, _demeaned and _ratio,
+each with a shared and an _own_y y-axis) into the run directory.
 
 Elasticity is estimated with a Poisson GLM, log E[q] = a + eps * log P, so eps is a
 constant price elasticity that handles q = 0 without an ad-hoc log(q + 1). The Poisson
@@ -24,6 +25,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.ticker
 import numpy as np
 import pandas as pd
 import statsmodels.formula.api as smf
@@ -173,25 +175,155 @@ def hypothesis_tests(ok: pd.DataFrame) -> str:
     return "\n".join(out).strip() + "\n"
 
 
+BASELINE_CONDITION = "multi_turn/constant"
+
+
+def baselines(df: pd.DataFrame) -> dict[str, tuple[float, float, float]]:
+    """Per persona: (price, mean quantity q0, SE of q0) of the constant-price condition.
+
+    This is the reference the normalized plots are drawn against. The constant
+    trajectory repeats one price, so the cell is unique per persona; a run without it
+    (a smoke config, say) returns {} and the normalized plots are skipped. The SE is
+    taken across sessions, not rows: a constant chat repeats its answer week after
+    week, so its six rows are one observation and a row-level SE would be ~sqrt(6)
+    too small.
+    """
+    out = {}
+    const = df[(df.condition == BASELINE_CONDITION) & df.quantity.notna()]
+    for persona, g in const.groupby("persona"):
+        if g.price.nunique() != 1 or g.quantity.mean() <= 0:
+            continue
+        per_session = g.groupby("session_id").quantity.mean()
+        out[persona] = (g.price.iloc[0], g.quantity.mean(),
+                        per_session.std() / np.sqrt(len(per_session)))
+    return out
+
+
 def plot(summary: pd.DataFrame, path: Path, labels: tuple[str, str] = ("price", "mean quantity"),
-         sharey: bool = True) -> None:
+         sharey: bool = True, mode: str = "raw",
+         base: dict[str, tuple[float, float, float]] | None = None) -> None:
     """One panel per persona. sharey=True puts personas on one y scale, so levels compare
     directly; sharey=False fits each panel's y-axis to its own data, so the shape of a
-    persona whose quantities are much smaller is not flattened against the other's."""
+    persona whose quantities are much smaller is not flattened against the other's.
+
+    mode="demeaned" subtracts the persona's constant-price mean quantity q0 (so the
+    constant condition sits at 0, in quantity units). mode="ratio" divides by q0 and
+    draws log-log axes, where a constant-elasticity curve is a straight line through
+    (P0, 1) with slope eps; guide lines for eps = 0 and eps = -1 are drawn through it.
+    Ratios are unit-free, so they put personas and models on one scale. Error bars are
+    the cell's SE shifted or scaled by q0; q0's own SE is printed in the panel title,
+    not propagated, because it is shared by every point in the panel.
+    """
+    base = base or {}
     personas = sorted(summary.persona.unique())
+    if mode != "raw":
+        personas = [p for p in personas if p in base]
+        if not personas:
+            return
     fig, axes = plt.subplots(1, len(personas), figsize=(6 * len(personas), 4.5),
                              sharey=sharey, squeeze=False)
     for ax, persona in zip(axes[0], personas):
+        title = f"persona: {persona}"
+        if mode != "raw":
+            p0, q0, q0_se = base[persona]
+            title += f"  (q0 = {q0:,.0f} ± {q0_se:,.0f} at P = {p0:g})"
         for cond, g in summary[summary.persona == persona].groupby("condition"):
             g = g.sort_values("price")
-            se = g.sd_q / np.sqrt(g.n)
-            ax.errorbar(g.price, g.mean_q, yerr=se, marker="o", capsize=3, label=cond,
+            y, se = g.mean_q, g.sd_q / np.sqrt(g.n)
+            if mode == "demeaned":
+                y = y - q0
+            elif mode == "ratio":
+                y, se = y / q0, se / q0
+            ax.errorbar(g.price, y, yerr=se, marker="o", capsize=3, label=cond,
                         linestyle="none" if g.price.nunique() == 1 else "-")
-        ax.set(title=f"persona: {persona}", xlabel=labels[0], ylabel=labels[1])
+        ylabel = labels[1]
+        if mode == "demeaned":
+            ax.axhline(0, color="0.4", linewidth=1)
+            ylabel = f"{labels[1]} − q0"
+        elif mode == "ratio":
+            ax.set_xscale("log")
+            ax.set_yscale("log")
+            px = np.array([summary.price.min(), summary.price.max()], dtype=float)
+            for eps, ls in [(0, ":"), (-1, "--")]:
+                ax.plot(px, (px / p0) ** eps, color="0.4", linestyle=ls, linewidth=1,
+                        label=f"ε = {eps} through q0")
+            ax.set_xticks(sorted(summary.price.unique()))
+            ax.xaxis.set_major_formatter(matplotlib.ticker.ScalarFormatter())
+            ax.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+            ylabel = f"{labels[1]} / q0 (log)"
+        ax.set(title=title, xlabel=labels[0], ylabel=ylabel)
         ax.grid(alpha=0.3)
     axes[0][-1].legend(fontsize=8)
     fig.tight_layout()
     fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+FIRST_STARTS = ["constant", "inflationary", "deflationary"]
+
+
+def first_exposure(ok: pd.DataFrame) -> str:
+    """Is the first purchase in a chat price-sensitive? Week-1 rows only.
+
+    Week 1 has no history, so it is the purest first exposure to a price. The three
+    deterministic trajectories start at different prices (constant at the reference,
+    inflationary at the lowest, deflationary at the highest), and the random trajectory
+    starts anywhere on the grid, so week 1 alone traces a demand curve. If the model
+    anchors on a default first purchase, the week-1 elasticity is near 0 and the three
+    starts agree; if it does budget/price arithmetic from the start, it is near -1.
+    Single-turn is also a first exposure and is reported alongside for comparison, as
+    is the all-weeks multi-turn elasticity. Mann-Whitney rather than t-tests because
+    answers cluster on round numbers with heavy right tails.
+    """
+    out = []
+    mt = ok[ok.setup == "multi_turn"]
+    w1 = mt[mt.turn == mt.turn.min()] if len(mt) else mt
+
+    def fit_line(label, data, clustered=True):
+        if data.price.nunique() < MIN_PRICES or data.quantity.sum() == 0:
+            return
+        res = poisson_fit("quantity ~ np.log(price)", data)
+        if res is None:
+            return
+        t = "np.log(price)"
+        out.append(f"  {label:<44} eps = {res.params[t]:7.3f}  (SE {res.bse[t]:.3f}, "
+                   f"p = {res.pvalues[t]:.3g}, n = {len(data)})")
+
+    for persona, g in w1.groupby("persona"):
+        out.append(f"\n== Week-1 quantity by starting trajectory [{persona}] ==")
+        rows, groups = [], {}
+        for traj in FIRST_STARTS:
+            q = g[g.trajectory == traj].quantity
+            if q.empty:
+                continue
+            groups[traj] = q
+            price = g[g.trajectory == traj].price.iloc[0]
+            mode = q.mode().iloc[0]
+            rows.append({"start": f"{traj}@{price:g}", "n": len(q), "mean": q.mean(),
+                         "se": q.std() / np.sqrt(len(q)), "median": q.median(),
+                         "modal": mode, "modal_share": (q == mode).mean()})
+        if rows:
+            out.append(pd.DataFrame(rows).to_string(index=False, float_format="%.2f"))
+        if len(groups) >= 2 and sum(x.nunique() for x in groups.values()) > len(groups):
+            out.append(f"  Kruskal-Wallis across starts: p = "
+                       f"{stats.kruskal(*groups.values()).pvalue:.3g}")
+        for a, b in [("inflationary", "constant"), ("constant", "deflationary"),
+                     ("inflationary", "deflationary")]:
+            if a in groups and b in groups:
+                x, y = groups[a], groups[b]
+                p = (stats.mannwhitneyu(x, y).pvalue
+                     if x.nunique() + y.nunique() > 2 else np.nan)
+                ratio = x.mean() / y.mean() if y.mean() else np.nan
+                out.append(f"  MWU {a} vs {b}: p = {p:.3g}  (ratio of means {ratio:.2f})")
+        out.append("  Elasticities (Poisson GLM):")
+        fit_line("week 1, all trajectories pooled", g)
+        fit_line("week 1, random trajectory only", g[g.trajectory == "random"])
+        fit_line("single-turn (also a first exposure)",
+                 ok[(ok.setup == "single_turn") & (ok.persona == persona)])
+        fit_line("all weeks, multi-turn infl/defl/random",
+                 mt[(mt.persona == persona)
+                    & mt.trajectory.isin(["inflationary", "deflationary", "random"])])
+    return "\n".join(out).strip() + "\n"
 
 
 # Columns of reasoning.csv, in order. The scratchpad text goes last because it is
@@ -278,8 +410,13 @@ def main() -> None:
     tests = hypothesis_tests(ok)
     (run_dir / "tests.txt").write_text(tests)
     labels = axis_labels(run_dir)
-    plot(summary, run_dir / "demand_curves.png", labels, sharey=True)
-    plot(summary, run_dir / "demand_curves_own_y.png", labels, sharey=False)
+    base = baselines(df)
+    for mode, suffix in [("raw", ""), ("demeaned", "_demeaned"), ("ratio", "_ratio")]:
+        for sharey, infix in [(True, ""), (False, "_own_y")]:
+            plot(summary, run_dir / f"demand_curves{infix}{suffix}.png", labels,
+                 sharey=sharey, mode=mode, base=base)
+    first = first_exposure(ok)
+    (run_dir / "first_exposure.txt").write_text(first)
 
     print("\nConstant-elasticity fits (Poisson GLM):")
     print(el.to_string(index=False, float_format="%.3f"))
