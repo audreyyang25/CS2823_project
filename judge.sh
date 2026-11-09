@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 # The run to judge, as staged under c3_judge/ (see INPUT below), and the judge model.
-ACTIVE_RUN="pilot-huit-paired-cot-4omini"
+ACTIVE_RUN="pilot-huit-paired-gpt5mini-low"
 # Ungated mirror: all four shard sizes match meta-llama/Llama-3.1-8B-Instruct exactly,
 # and it needs no HF_TOKEN, so the job cannot fail on a 401 and no secret has to be
 # uploaded to C3. Switch to the gated original only if the paper needs that provenance:

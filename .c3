@@ -14,7 +14,7 @@
 # Trade-off: nextgen supports only legacy storage, so every deploy needs
 # --storage=legacy and there is no persistent workspace to cache weights between jobs.
 project: llm-demand-curves
-script: run.sh
+script: judge.sh
 # l40 is the ONLY profile that is both available and on a provider that can reach
 # huggingface.co, so it is effectively forced, not chosen. `c3 list -al` on
 # 2026-11-09 14:44Z:
