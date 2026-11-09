@@ -135,16 +135,16 @@ Both default to `None` and are sent to vLLM **only when set**, since vLLM's "dis
 value for `top_k` has been both 0 and -1 across versions; a key absent from an older
 `config.yaml` reads back as `None`, so every pre-2026-11-09 run still resumes unchanged.
 
-Because a hybrid checkpoint answers with *and* without a scratchpad, the arm ships as a
-**pair**: `configs/pilot-qwen3-think.yaml` and `configs/pilot-qwen3-nothink.yaml` differ
-in `enable_thinking` and nothing else (a test asserts exactly that). The pair is the
-point. Comparing the thinking arm against the Qwen2.5 pilot changes reasoning *and*
-Qwen2.5 -> Qwen3 at once, so any difference is unattributable; the nothink arm is the
-within-model control that isolates reasoning. Both arms use the thinking-mode sampling
-values, deliberately **not** Qwen's non-thinking recipe, so that sampling is not a second
-variable inside the one contrast meant to be clean — at the cost of the nothink arm not
-being a fair standalone Qwen3 benchmark. Note both differ from the Qwen2.5 runs'
-temperature 1.0: that confound is real, disclose it rather than hide it.
+`configs/pilot-qwen3.yaml` is that arm, and **it mirrors `pilot_huit_gpt5mini_low.yaml`,
+not `pilot_huit_cot_4omini.yaml`** — Qwen3 reasons unprompted, like gpt-5-mini and unlike
+4o-mini, so both reasoning flags are false and the three reasoning runs stay comparable.
+A test asserts that, plus that the grid matches `pilot.yaml`. Two confounds come with it
+and both want stating rather than hiding: against the Qwen2.5 pilot the arm moves the base
+model as well as reasoning (the sizes match, the weights are not the same weights), and
+its sampling differs from every other run's temperature 1.0 because Qwen3's thinking
+recipe is a correctness constraint, not a preference. Qwen3's hybrid switch means the same
+checkpoints could later be rerun with `enable_thinking: false` as a within-model control
+that removes the first confound; that is deliberately not part of this arm.
 
 **`analyze.py`** estimates elasticity with a Poisson GLM, `log E[q] = a + ε·log P`, which
 handles `q = 0` without a `log(q+1)` fudge, and clusters standard errors by `session_id`

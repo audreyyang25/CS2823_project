@@ -1,36 +1,47 @@
-# Rice pilot, REASONING arm: identical grid to pilot.yaml (2 setups x 4 trajectories
-# x 2 personas, T = 6 weeks, N = 100 trials, 6000 calls per model), run against the
-# Qwen3 dense ladder WITH thinking enabled, so the chain of thought behind each
-# quantity is captured natively and can go straight to judge.py.
+# Rice pilot, QWEN3 REASONING arm. The local/vLLM counterpart to the two hosted
+# reasoning runs, on the same grid as everything else: 2 setups x 4 trajectories x 2
+# personas, T = 6 weeks, N = 100 trials, 6000 calls per model.
 #
-# WHY Qwen3-4B / 8B / 14B. They are the closest reasoning-capable Qwen sizes to the
-# Qwen2.5-3B/7B/14B pilot ladder (4.02B / 8.19B / 14.77B parameters; 8.0 / 16.4 /
-# 29.5 GB in bf16, so each still fits one card). Qwen3 is the newest Qwen generation
-# that still ships these sizes: Qwen3.5 has 4B and 9B but no 14B, and Qwen3.8 dropped
-# all three. The size match is therefore as close as this family allows -- but it is
-# a match in PARAMETER COUNT, not in base model, so see the confounds below.
+# WHICH RUN THIS MIRRORS, and why that one. There are two hosted reasoning arms, and
+# this follows pilot_huit_gpt5mini_low.yaml rather than pilot_huit_cot_4omini.yaml:
 #
-# WHY THERE IS A SECOND CONFIG. Qwen3 is a hybrid: one checkpoint reasons or does not,
-# switched by the chat template alone. pilot-qwen3-nothink.yaml is byte-identical to
-# this file except for `enable_thinking` and the name, which makes the pair a WITHIN-
-# MODEL contrast: same weights, same prompt, same sampling, reasoning the only change.
-# Run both. On its own this arm cannot separate "reasoning changed the answer" from
-# "Qwen3 is a newer model than Qwen2.5", because against the pilot ladder it changes
-# both at once. The nothink arm is what isolates reasoning, so it is not optional
-# padding -- it is the control that makes this config interpretable.
+#   gpt5mini_low   elicit_reasoning: false, keep_reasoning_in_history: false
+#                  -> the model reasons unprompted; the prompt is untouched
+#   cot_4omini     elicit_reasoning: true,  keep_reasoning_in_history: true
+#                  -> a prompt asks a non-reasoning model for a scratchpad
+#
+# Qwen3 reasons natively, so it is the same kind of thing as gpt-5-mini and the same
+# two flags apply. elicit_reasoning stays FALSE: the prompt is byte-identical to
+# every other run in the project, which is what makes this a model contrast rather
+# than a new prompt arm, and turning it on would both swap the template and double up
+# on reasoning the model already does. keep_reasoning_in_history stays FALSE for the
+# same reason it is false there -- dropping scratchpads between turns is standard
+# reasoning-model practice and keeps the multi-turn history the same shape as the
+# non-reasoning runs. The reasoning lands in `reasoning` (not `reasoning_summary`,
+# since Qwen3's thinking is visible rather than hidden behind an API), and judge.py
+# reads either, so the judge pass is the same command as for the hosted runs.
+#
+# WHY Qwen3-4B / 8B / 14B. The closest reasoning-capable Qwen sizes to the
+# Qwen2.5-3B/7B/14B pilot ladder: 4.02B / 8.19B / 14.77B, i.e. 8.0 / 16.4 / 29.5 GB
+# in bf16, so each still fits one card. Qwen3 is also the newest Qwen generation that
+# still ships all three -- Qwen3.5 has 4B and 9B but no 14B, and Qwen3.8 dropped all
+# of them -- so this is as close as the family allows.
+#
+# THE ONE CONFOUND, stated plainly. Against the Qwen2.5 pilot this arm changes the
+# base model as well as reasoning (Qwen2.5 -> Qwen3), so a difference in elasticity
+# cannot be attributed to reasoning alone. The sizes match; the weights are not the
+# same weights. Report it that way. (Qwen3 is a hybrid, so the same checkpoints could
+# be rerun with enable_thinking: false as a within-model control if that ever
+# matters; deliberately not part of this arm.)
 #
 # Differences from pilot.yaml, all deliberate:
 #
-#   chat_template_kwargs: enable_thinking: true. The whole arm. Qwen3 emits <think>
-#     natively, so the PROMPT stays byte-identical to the Qwen2.5 runs and
-#     elicit_reasoning stays false: this is a model/mode contrast, not a new prompt
-#     arm. Turning elicit_reasoning on would swap the template as well and confound
-#     the two.
+#   chat_template_kwargs: enable_thinking: true. The whole arm, in one key.
 #
 #   max_tokens: 16 -> 2048. THE change you cannot skip. A thinking model spends
 #     hundreds of tokens before answering, so at 16 every reply is cut off
-#     mid-scratchpad and parses to None. 2048 is an estimate from the smoke, not a
-#     measurement: run configs/smoke-qwen3.yaml first and read `truncated` in
+#     mid-scratchpad and parses to None. 2048 is an ESTIMATE: run
+#     configs/smoke-qwen3.yaml first and read `truncated` and `max_chars` per size in
 #     reasoning_quality.csv (analyze.py warns above 2%). The fix for truncation is a
 #     bigger number here, not a rerun at the same setting.
 #
@@ -38,21 +49,23 @@
 #     prescribes exactly these for thinking mode and warns that greedy or
 #     under-truncated sampling falls into endless repetition -- which here would eat
 #     max_tokens and truncate the scratchpad, so they are correctness settings, not
-#     taste. THIS BREAKS STRICT COMPARABILITY WITH THE QWEN2.5 RUNS, which used
-#     temperature 1.0: report it rather than hide it. It does NOT affect the
-#     think/nothink contrast, which holds all four values fixed.
+#     taste. It does mean sampling differs from the Qwen2.5 runs (temperature 1.0)
+#     and from the hosted arms (1.0, though gpt-5-mini never actually sends it --
+#     reasoning models fix their own sampling). A second confound; disclose it too.
 #
-#   max_model_len: 4096 -> 8192. Needs to cover the 6-week history plus a 2048-token
-#     scratchpad with headroom; at 4096 a long think in week 6 would be truncated by
-#     the CONTEXT rather than by max_tokens, which is much harder to spot.
+#   max_model_len: 4096 -> 5120, measured. The longest context the grid can produce
+#     is a week-6 history (~370 tokens) plus the generation cap, so ~2420 here and
+#     ~3440 under the smoke's 3072. See the note on the key itself for why it is not
+#     larger.
 #
-# keep_reasoning_in_history stays FALSE, so later weeks see only bare answers and
-# multi-turn history keeps the same shape as every earlier run. Watch for the
-# collapse CLAUDE.md records for prompted reasoning (gpt-4o-mini stopped reasoning
-# from week 3 once its history held only `ANSWER: n` lines): Qwen3's thinking is
-# driven by the chat template rather than by imitation, so it should survive, but
-# check reasoning_chars BY TURN in the smoke before trusting the full run.
-name: rice-pilot-qwen3-think
+# WATCH FOR A PER-TURN COLLAPSE. With keep_reasoning_in_history false, weeks 2-6 see
+# only bare `ANSWER: n` lines, and CLAUDE.md records gpt-4o-mini giving up reasoning
+# from week 3 under exactly that setup (27/60 replies reasoned) -- which is why
+# cot_4omini had to set it true. Qwen3's thinking is driven by the chat template
+# rather than by imitating its own history, so it should survive, but that is a
+# prediction. Check reasoning_chars BY TURN in the smoke; a per-turn collapse
+# averages away in aggregate.
+name: rice-pilot-qwen3
 product: rice
 category: dry pantry staples
 

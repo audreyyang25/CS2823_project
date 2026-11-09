@@ -560,29 +560,33 @@ def test_config_saved_before_truncation_keys_still_resumes(tmp_path):
     assert run(_cfg(n_trials=4), old) == 0
 
 
-def test_qwen3_arms_differ_only_by_the_thinking_switch():
-    """The think/nothink pair is the control that isolates reasoning from base model.
+def test_qwen3_arm_mirrors_the_hosted_reasoning_run():
+    """Qwen3 is a model that reasons unprompted, so it follows gpt5mini_low's flags.
 
-    If anything else drifts between the two configs, the contrast stops being
-    within-model and the arm answers a different question than it claims to.
+    The grid and both reasoning flags must match the hosted arm, or the three
+    reasoning runs stop being comparable and the arm answers a different question
+    than it claims to. elicit_reasoning in particular would swap the PROMPT, which
+    is the one thing every run in the project holds fixed.
     """
-    from demand_sim.run import config_differences
-    think = ExperimentConfig.from_yaml("configs/pilot-qwen3-think.yaml")
-    nothink = ExperimentConfig.from_yaml("configs/pilot-qwen3-nothink.yaml")
+    qwen3 = ExperimentConfig.from_yaml("configs/pilot-qwen3.yaml")
+    hosted = ExperimentConfig.from_yaml("configs/pilot_huit_gpt5mini_low.yaml")
+    pilot = ExperimentConfig.from_yaml("configs/pilot.yaml")
 
-    diffs = {d.split(":")[0] for d in config_differences(dataclasses.asdict(think),
-                                                         dataclasses.asdict(nothink))}
-    assert diffs == {"name", "model.chat_template_kwargs.enable_thinking"}
-    assert think.model.chat_template_kwargs == {"enable_thinking": True}
-    assert nothink.model.chat_template_kwargs == {"enable_thinking": False}
-    # Thinking needs room: max_tokens 16 would truncate every scratchpad.
-    assert think.model.max_tokens >= 1024 and not think.elicit_reasoning
+    assert not qwen3.elicit_reasoning and not qwen3.keep_reasoning_in_history
+    assert (qwen3.elicit_reasoning, qwen3.keep_reasoning_in_history) == (
+        hosted.elicit_reasoning, hosted.keep_reasoning_in_history)
+    for field in ("prices", "constant_price", "trajectories", "setups", "units",
+                  "personas", "seed", "paired_random"):
+        assert getattr(qwen3, field) == getattr(pilot, field), field
+    # Thinking on, and room to do it: max_tokens 16 would truncate every scratchpad.
+    assert qwen3.model.chat_template_kwargs == {"enable_thinking": True}
+    assert qwen3.model.max_tokens >= 1024
 
 
 def test_qwen3_smoke_measures_length_without_truncating():
     """The shakeout's cap must exceed the full run's, or it measures its own ceiling."""
     smoke = ExperimentConfig.from_yaml("configs/smoke-qwen3.yaml")
-    think = ExperimentConfig.from_yaml("configs/pilot-qwen3-think.yaml")
+    think = ExperimentConfig.from_yaml("configs/pilot-qwen3.yaml")
     assert smoke.model.max_tokens > think.model.max_tokens
     for field in ("temperature", "top_p", "top_k", "min_p"):
         assert getattr(smoke.model, field) == getattr(think.model, field)

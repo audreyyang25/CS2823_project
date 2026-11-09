@@ -1,5 +1,5 @@
 # Qwen3 thinking shakeout: 100 generation calls per model, 300 across the ladder.
-# Run this BEFORE pilot-qwen3-think.yaml. It exists to measure three things that
+# Run this BEFORE pilot-qwen3.yaml. It exists to measure three things that
 # decide whether the full 6000-call arm is worth paying for, and it cannot answer any
 # of them if it is smaller than this:
 #
