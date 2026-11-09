@@ -33,8 +33,8 @@ C(trajectory, Treatment('inflationary'))[T.deflationary] 2.0415 0.0955 0.0000
 turn -0.0024 0.0014 0.0814
 
 == Constant-price drift over turns [low] (turn != 0 => history effect) ==
-       coef  se   p
-turn 0.0000 NaN NaN
+       coef     se      p
+turn 0.0000 0.0000 1.0000
 
 == H3 persona elasticity difference [multi_turn] ==
                                    coef     se      p

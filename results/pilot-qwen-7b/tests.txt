@@ -29,8 +29,8 @@ C(trajectory, Treatment('inflationary'))[T.deflationary] 0.6148 0.1788 0.0006
   P=  10.00  infl= 49.16  defl= 82.00  MWU p=0.00252
 
 == Constant-price drift over turns [high] (turn != 0 => history effect) ==
-        coef     se      p
-turn -0.0000 0.0000 1.0000
+        coef  se   p
+turn -0.0000 NaN NaN
 
 == Constant-price drift over turns [low] (turn != 0 => history effect) ==
        coef     se      p

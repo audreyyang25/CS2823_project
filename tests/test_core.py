@@ -149,6 +149,41 @@ def test_mock_demand_is_downward_sloping_and_persona_split(tmp_path):
     assert low_ratio < high_ratio
 
 
+def test_weekly_and_transition_elasticity_recover_the_mock(tmp_path):
+    """The mock has no history effects: every week and every step must give its true eps."""
+    from demand_sim.analyze import load, transition_elasticity, weekly_elasticity
+
+    run(_cfg(n_trials=60), tmp_path)
+    ok = load(tmp_path)
+    ok = ok[ok.parse_ok].assign(quantity=lambda d: d.quantity.astype(int))
+    truth = {"low": -2.0, "high": -0.5}
+
+    weekly, _ = weekly_elasticity(ok)
+    assert sorted(weekly.turn.unique()) == [1, 2, 3, 4, 5, 6]
+    for persona, g in weekly.groupby("persona"):
+        assert (g.elasticity - truth[persona]).abs().max() < 0.35, g
+
+    trans, text = transition_elasticity(ok)
+    assert set(trans.trajectory) == {"inflationary", "deflationary", "random"}
+    assert set(trans.step) == {"1->2", "2->3", "3->4", "4->5", "5->6"}
+    for persona, g in trans.groupby("persona"):
+        assert abs(g.elasticity.median() - truth[persona]) < 0.2, g
+    assert "Drift at constant price" in text
+
+
+def test_previous_week_join_skips_a_missing_week():
+    """A dropped (unparsed) week must leave a gap, not pair week 4 with week 2."""
+    import pandas as pd
+
+    from demand_sim.analyze import with_previous_week
+
+    mt = pd.DataFrame({"session_id": ["s"] * 3, "turn": [1, 2, 4], "price": [3, 4, 6],
+                       "quantity": [10, 9, 7], "prev_price": [None, 3, 5]})
+    out = with_previous_week(mt).set_index("turn")
+    assert out.loc[2, "prev_price"] == 3 and out.loc[2, "prev_quantity"] == 10
+    assert pd.isna(out.loc[4, "prev_quantity"])
+
+
 def test_reasoning_run_stores_cot_separately(tmp_path):
     run(_cfg(elicit_reasoning=True), tmp_path)
     rows = [json.loads(line) for line in (tmp_path / "responses.jsonl").open()]

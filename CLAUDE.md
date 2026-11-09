@@ -166,6 +166,16 @@ because answers within one chat are not independent. It builds a `condition` col
 constant-price condition has no price variation and is skipped by the elasticity fits by
 design.
 
+**Week-by-week elasticity has two estimators, and they are not interchangeable.** Within one
+week only the `random` trajectory varies price across sessions (the others show every
+session one price), so `weekly_elasticity` (cross-sectional eps_t) uses random alone.
+`transition_elasticity` (within-chat, step t-1 -> t) is a two-period Poisson fixed-effects
+fit, done as a binomial GLM on (q_t, q_{t-1}); for the monotone paths it reduces to
+log(sum q_t / sum q_{t-1}) / dlogP, so week-to-week drift is folded in (the constant path's
+log change is printed beside it). Lags are joined on `turn - 1`, never shifted, because
+unparsed rows are already gone. Outputs: `weekly_elasticity.*`, `transition_elasticity.*`,
+`elasticity_dynamics.txt`.
+
 **`judge.py` is an LLM-as-judge over the scratchpads: *why* that number, not what.** It reads
 a finished run dir, labels each reply's `reasoning` (or `reasoning_summary`, so both the
 `elicit_reasoning` and reasoning-model arms work from one command) with a strategy from a
