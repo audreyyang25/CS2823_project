@@ -125,7 +125,9 @@ byte-identical* to the non-reasoning runs. That makes it a clean model/mode cont
 rather than another prompt arm, which is why `elicit_reasoning` stays **false** here:
 turning it on would swap the template as well and confound the two. The scratchpad comes
 back in the reply text, so `parse_response` already splits it into `reasoning`
-(`_THINK_CLOSE_RE` covers the closing-tag-only shape these templates produce) and
+(with thinking on, Qwen3's template appends nothing after `<|im_start|>assistant\n`, so the
+model emits the full `<think>...</think>` pair itself — the closing-tag-only shape
+`_THINK_CLOSE_RE` also handles is DeepSeek-R1's, whose template prefills the opening tag) and
 `judge.py` reads it with no new plumbing. Two things bite:
 `model.max_tokens` must be ~2048, not 16, or every reply is cut off mid-scratchpad and
 parses to `None`; and `model.top_k` / `model.min_p` exist for this family because Qwen3's
@@ -138,13 +140,24 @@ value for `top_k` has been both 0 and -1 across versions; a key absent from an o
 `configs/pilot-qwen3.yaml` is that arm, and **it mirrors `pilot_huit_gpt5mini_low.yaml`,
 not `pilot_huit_cot_4omini.yaml`** — Qwen3 reasons unprompted, like gpt-5-mini and unlike
 4o-mini, so both reasoning flags are false and the three reasoning runs stay comparable.
-A test asserts that, plus that the grid matches `pilot.yaml`. Two confounds come with it
-and both want stating rather than hiding: against the Qwen2.5 pilot the arm moves the base
-model as well as reasoning (the sizes match, the weights are not the same weights), and
-its sampling differs from every other run's temperature 1.0 because Qwen3's thinking
-recipe is a correctness constraint, not a preference. Qwen3's hybrid switch means the same
-checkpoints could later be rerun with `enable_thinking: false` as a within-model control
-that removes the first confound; that is deliberately not part of this arm.
+A test asserts that, plus that the grid matches `pilot.yaml`.
+
+**`configs/pilot-qwen3-nothink.yaml` is its control, and the pair is the only
+attributable comparison here.** Against the Qwen2.5 pilot the thinking arm moves three
+things at once — weights (different pre- *and* post-training), `max_tokens` 16 → 2048, and
+sampling 1.0 → Qwen3's thinking recipe — so a shift in elasticity cannot be assigned to any
+one of them; the token budget alone is suspect, since this project has already seen what a
+reply has room to say change what it says. The pair holds all three fixed and toggles only
+the chat template. A test asserts the two *loaded* configs differ in exactly
+`{name, enable_thinking}` (their file headers differ by design, so don't diff the files).
+Both arms keep the thinking-mode sampling rather than switching the control to Qwen's
+non-thinking recipe, so sampling is not a second variable inside the clean contrast — at
+the cost of the control not being a fair standalone Qwen3 benchmark. What the pair does
+**not** license: both modes of a hybrid are things it was post-trained to do, so this
+measures "does this model reason when invited", not "does reasoning capability change
+demand". `enable_thinking: false` appends a pre-closed `<think>\n\n</think>\n\n` to the
+**prompt**, so the reply carries no tags and `reasoning_chars` should be 0 on every row of
+the control — a non-zero value there means the switch did not take effect.
 
 **`analyze.py`** estimates elasticity with a Poisson GLM, `log E[q] = a + ε·log P`, which
 handles `q = 0` without a `log(q+1)` fudge, and clusters standard errors by `session_id`

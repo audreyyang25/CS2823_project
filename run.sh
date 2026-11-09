@@ -16,6 +16,7 @@ cd "$(dirname "$0")"
 #   configs/pilot.yaml              6000 calls x 3 sizes, Qwen2.5, no reasoning (DONE)
 #   configs/smoke-qwen3.yaml        100 calls x 3 sizes, shakeout for the Qwen3 arm
 #   configs/pilot-qwen3.yaml        6000 calls x 3 sizes, Qwen3 reasoning arm
+#   configs/pilot-qwen3-nothink.yaml  ditto, thinking OFF -- its within-model control
 ACTIVE_CONFIG="configs/smoke-qwen3.yaml"
 
 # Model-size ladder, smallest first, all in one job so the container and environment

@@ -583,6 +583,25 @@ def test_qwen3_arm_mirrors_the_hosted_reasoning_run():
     assert qwen3.model.max_tokens >= 1024
 
 
+def test_qwen3_pair_differs_only_by_the_thinking_switch():
+    """The control arm is what makes the thinking arm attributable.
+
+    Against the Qwen2.5 pilot the thinking arm moves weights, max_tokens AND
+    sampling at once. Holding all three fixed and toggling only the chat template
+    is the whole point of the pair, so anything else drifting between the two
+    configs silently turns it back into an unattributable comparison. The files'
+    headers differ by design, so this compares the LOADED configs.
+    """
+    from demand_sim.run import config_differences
+    think = ExperimentConfig.from_yaml("configs/pilot-qwen3.yaml")
+    nothink = ExperimentConfig.from_yaml("configs/pilot-qwen3-nothink.yaml")
+
+    diffs = {d.split(":")[0] for d in config_differences(dataclasses.asdict(think),
+                                                         dataclasses.asdict(nothink))}
+    assert diffs == {"name", "model.chat_template_kwargs.enable_thinking"}
+    assert nothink.model.chat_template_kwargs == {"enable_thinking": False}
+
+
 def test_qwen3_smoke_measures_length_without_truncating():
     """The shakeout's cap must exceed the full run's, or it measures its own ceiling."""
     smoke = ExperimentConfig.from_yaml("configs/smoke-qwen3.yaml")
