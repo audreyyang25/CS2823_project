@@ -1,4 +1,4 @@
-name: rice-pilot-huit-cot-4omini
+name: rice-pilot-huit-gpt5mini-low
 product: rice
 category: dry pantry staples
 units:
@@ -47,21 +47,21 @@ setups:
 n_trials: 100
 seed: 0
 paired_random: true
-elicit_reasoning: true
-keep_reasoning_in_history: true
+elicit_reasoning: false
+keep_reasoning_in_history: false
 model:
   backend: openai
-  name: gpt-4o-mini
+  name: gpt-5-mini
   temperature: 1.0
   top_p: 1.0
-  max_tokens: 512
+  max_tokens: 1000
   vllm_kwargs: {}
   chat_template_kwargs: {}
   base_url: https://go.apis.huit.harvard.edu/ais-openai-direct-comdev/v2/
   api_key_env: OPENAI_API_KEY
   api_key_header: api-key
   max_concurrency: 16
-  reasoning_effort: null
-  reasoning_summary: null
+  reasoning_effort: low
+  reasoning_summary: auto
   max_retries: 5
   timeout: 60.0

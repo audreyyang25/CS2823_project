@@ -8,7 +8,16 @@ cd "$(dirname "$0")"
 # no way to pass an environment variable into a job: `CONFIG=... c3 deploy` only sets
 # it in the local CLI process, and the job would silently fall back to the default.
 # The CONFIG override below applies to local runs only.
-ACTIVE_CONFIG="configs/pilot.yaml"   # <-- configs/smoke.yaml for a tiny shakeout
+# Pick ONE, and pick ACTIVE_MODELS below to match it -- a config and a ladder from
+# different families is the one mistake this file cannot catch for you (run.py would
+# happily run Qwen3 weights under the Qwen2.5 pilot's max_tokens: 16 and truncate
+# every scratchpad). The Qwen3 configs need the Qwen3 ladder; pilot/smoke need Qwen2.5.
+#   configs/smoke.yaml              8 calls, Qwen2.5, the original shakeout
+#   configs/pilot.yaml              6000 calls x 3 sizes, Qwen2.5, no reasoning (DONE)
+#   configs/smoke-qwen3.yaml        100 calls x 3 sizes, shakeout for the Qwen3 arm
+#   configs/pilot-qwen3.yaml        6000 calls x 3 sizes, Qwen3 reasoning arm
+#   configs/pilot-qwen3-nothink.yaml  ditto, thinking OFF -- its within-model control
+ACTIVE_CONFIG="configs/smoke-qwen3.yaml"
 
 # Model-size ladder, smallest first, all in one job so the container and environment
 # overhead is paid once. Each size runs in its OWN python process (vLLM does not
@@ -16,7 +25,20 @@ ACTIVE_CONFIG="configs/pilot.yaml"   # <-- configs/smoke.yaml for a tiny shakeou
 # run.py refuses to combine rows from two different models in one directory, which is
 # the right behaviour but means the per-model path below is load-bearing, not cosmetic.
 # 48 GB L40 ceiling in bf16: 3B (6 GB), 7B (15 GB), 14B (30 GB) fit; 32B (66 GB) does not.
-ACTIVE_MODELS="Qwen/Qwen2.5-3B-Instruct Qwen/Qwen2.5-7B-Instruct Qwen/Qwen2.5-14B-Instruct"
+#
+# Qwen2.5 ladder (no reasoning), for configs/pilot.yaml and configs/smoke.yaml:
+#   ACTIVE_MODELS="Qwen/Qwen2.5-3B-Instruct Qwen/Qwen2.5-7B-Instruct Qwen/Qwen2.5-14B-Instruct"
+#
+# Qwen3 ladder, for the smoke-qwen3 and pilot-qwen3 configs. These
+# are the closest reasoning-capable Qwen sizes to the 3B/7B/14B ladder above --
+# 4.02B / 8.19B / 14.77B, i.e. 8.0 / 16.4 / 29.5 GB in bf16, all still single-card.
+# Qwen3 is also the newest Qwen generation that still ships all three: Qwen3.5 has
+# 4B and 9B but no 14B, and Qwen3.8 dropped the lot. The sizes line up; the BASE
+# MODEL does not: against the Qwen2.5 pilot this arm moves reasoning AND the base
+# model, so report that confound rather than reading a difference as reasoning alone.
+# Thinking is switched in the CONFIG (chat_template_kwargs), never here, so the ladder
+# stays the same whether you are running the smoke or the full arm.
+ACTIVE_MODELS="Qwen/Qwen3-4B Qwen/Qwen3-8B Qwen/Qwen3-14B"
 
 CONFIG="${CONFIG:-$ACTIVE_CONFIG}"
 MODELS="${MODEL:-$ACTIVE_MODELS}"   # MODEL=... runs a single size locally

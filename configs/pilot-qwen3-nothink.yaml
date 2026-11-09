@@ -1,0 +1,119 @@
+# Rice pilot, NO-THINKING CONTROL for pilot-qwen3.yaml. Same Qwen3-4B/8B/14B
+# checkpoints, same prompt, same grid, same sampling, same max_tokens -- thinking
+# switched off in the chat template. Run it AFTER the thinking arm.
+#
+# WHAT IT IS FOR. Comparing the thinking arm against the Qwen2.5 pilot moves three
+# things at once, so a shift in elasticity is unattributable:
+#
+#                    Qwen2.5 pilot          Qwen3 thinking arm
+#   weights          Qwen2.5-Instruct       Qwen3 (different pre- AND post-training)
+#   max_tokens       16                     3072
+#   sampling         temperature 1.0        0.6 / 0.95 / top_k 20 / min_p 0
+#
+# The token budget alone is suspect: CLAUDE.md records that what a reply has room to
+# say changes what it says. This pair holds all three fixed -- identical parameters,
+# prompt, cap and sampling -- so the chat template is the only thing that moves. It
+# is also the cheap half: with no scratchpad to decode, replies are a few tokens and
+# the run costs about what the original pilot did.
+#
+# WHAT IT CANNOT CLAIM. Both of a hybrid model's modes are things it was post-trained
+# to do, so this measures "does this model reason when invited", NOT "does reasoning
+# capability change demand". Do not write it up as a reasoner-vs-non-reasoner
+# contrast. It is the cleanest comparison available here, which is a narrower claim.
+#
+# HOW enable_thinking: false ACTUALLY WORKS, read off Qwen3-8B's tokenizer_config.json
+# (2026-11-09), because it decides what the parsed data looks like: the template
+# appends a pre-closed `<think>\n\n</think>\n\n` to the PROMPT, after
+# `<|im_start|>assistant\n`. The empty block is therefore context, not output, and the
+# reply itself carries no tags at all -- so `reasoning_chars` should be 0 on every row
+# here, with no scaffold leaking into `reasoning`. A non-zero reasoning_chars in this
+# arm means the switch did not take effect; check it before reading anything else.
+# (With thinking ON the template appends nothing, and the model emits the full
+# `<think>...</think>` pair itself. The closing-tag-only shape split_reasoning also
+# handles is DeepSeek-R1's, whose template prefills the opening tag; not Qwen3's.)
+#
+# SAMPLING IS DELIBERATELY NOT QWEN'S NON-THINKING RECIPE. Qwen's card suggests
+# temperature 0.7 / top_p 0.8 without thinking, but using it would put a sampling
+# difference inside the one contrast that is supposed to be clean. This arm keeps the
+# thinking-mode values so the template is the only variable. The cost is that it is
+# not Qwen's recommended configuration for non-thinking use, so it is not a fair
+# standalone Qwen3 benchmark -- worth a footnote if it is ever quoted as one.
+#
+# max_tokens stays 3072 for the same reason, though a non-thinking reply needs ~16.
+# Generation stops at EOS, so the unused cap costs nothing and keeps the arms
+# comparable -- and it MUST stay equal to the thinking arm's, or the pair stops being
+# a one-variable contrast and the guard test fails. 3072 was measured off the smoke
+# (job_1794236366413_9l3dx8): see pilot-qwen3.yaml's header for the distribution and
+# the truncation rate each candidate cap would have produced. Here the cap is held
+# fixed rather than needed, so if the thinking arm's cap ever moves, move this too.
+#
+# A test (test_qwen3_pair_differs_only_by_the_thinking_switch) asserts the two LOADED
+# configs differ in exactly {name, enable_thinking}. Trust that over diffing the files,
+# whose headers deliberately differ; if it fails, the contrast has stopped being
+# within-model and the arm no longer answers the question above.
+name: rice-pilot-qwen3-nothink
+product: rice
+category: dry pantry staples
+
+units:
+  quantity_unit: ounces
+  quantity_aliases: [ounces, ounce, oz]
+  # No longer shown in the default system prompt: the 2026-10-30 smoke run answered
+  # exactly 8 or 16 in 6/8 cells, i.e. it echoed these examples. Now used ONLY by the
+  # elicit_reasoning template, where it remains an anchoring risk.
+  quantity_examples: "0, 8, 16"   # elicit_reasoning only; not in the default prompt
+  price_phrase: cents per ounce
+  price_aliases: [cents, cent]
+  # A reply in pounds is converted to ounces and flagged `unit_mismatch`.
+  convert_to_quantity: {pounds: 16.0, pound: 16.0, lbs: 16.0, lb: 16.0}
+
+# Monthly grocery budget is derived: annual_income / 12 * budget_fraction.
+# budget_fraction is per-persona. 0.30 for both is a starting point, but Engel's law
+# says the food share falls as income rises, so the high bracket is overstated here:
+# a realistic high-income share is nearer 0.10-0.15. Adjust and re-run to test it.
+personas:
+  low:
+    description: "low income, must be careful with discretionary spending"
+    annual_income: 12000      # -> $231/week income, $69/week groceries
+    budget_fraction: 0.30
+    budget_period: week       # MUST match the turn cadence ("next week")
+  high:
+    description: "high income, discretionary spending poses minimal constraint"
+    annual_income: 200000     # -> $3,846/week income, $462/week groceries
+    # Engel's law: food share falls as income rises. At 0.30 the budget never binds
+    # and the 2026-10-30 run was perfectly FLAT at 12,500 oz, giving no elasticity.
+    budget_fraction: 0.12
+    budget_period: week
+
+# ~6 cents/oz is a normal shelf price, so the grid spans 0.5x to ~1.7x of that,
+# roughly log-spaced to make the constant-elasticity fit well conditioned.
+prices: [3, 4, 5, 6, 8, 10]
+constant_price: 6        # the reference price, not the grid median (5.5)
+
+trajectories: [constant, inflationary, deflationary, random]
+setups: [single_turn, multi_turn]
+n_trials: 100
+seed: 0
+
+elicit_reasoning: false          # Qwen3 thinks natively; prompt stays identical
+keep_reasoning_in_history: false
+
+model:
+  backend: vllm
+  name: Qwen/Qwen3-14B      # overridden per size by run.sh
+  temperature: 0.6          # Qwen3 thinking-mode recipe; see header
+  top_p: 0.95
+  top_k: 20
+  min_p: 0.0
+  max_tokens: 3072          # held equal to the thinking arm; see header
+  vllm_kwargs:
+    # 5120, not 8192: the longest context the experiment can produce is a week-6
+    # history (~370 tokens) plus the generation cap, i.e. ~3440 even at the smoke's
+    # 3072. On a 48 GB L40, Qwen3-14B's 29.5 GB of weights leave only ~14 GB of KV
+    # cache, so an 8192 ceiling reserves blocks per sequence that nothing ever uses
+    # and narrows the batch vLLM can keep in flight. Raise it only if a real reply
+    # is cut off by the CONTEXT rather than by max_tokens -- that shows up as
+    # truncation that a bigger max_tokens does NOT fix.
+    max_model_len: 5120
+    gpu_memory_utilization: 0.93
+  chat_template_kwargs: {enable_thinking: false}

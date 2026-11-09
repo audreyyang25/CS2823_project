@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import random
 
@@ -518,3 +519,131 @@ def test_judge_unwraps_a_reply_object(tmp_path):
     assert len(rows) == 5
     assert all(r["judge_parse_ok"] for r in rows), "a Reply must parse like a str"
     assert all(r["judge_output_tokens"] == 20 for r in rows)
+
+
+# --- Qwen3 thinking arm ----------------------------------------------------------------
+
+def _fake_vllm(monkeypatch, log):
+    """Install a stand-in `vllm`; the real package is linux-only (see c3env/)."""
+    import sys
+    import types
+    mod = types.ModuleType("vllm")
+
+    class SamplingParams:
+        def __init__(self, **kw):
+            log.append(("sampling", kw))
+
+    class LLM:
+        def __init__(self, model, **kw):
+            log.append(("engine", {"model": model, **kw}))
+
+        def chat(self, conversations, sampling_params, use_tqdm, chat_template_kwargs):
+            log.append(("chat", {"chat_template_kwargs": chat_template_kwargs}))
+            reply = NS(text="<think>$10 of rice at 4 c/oz</think>\nANSWER: 250",
+                       token_ids=[0] * 12, finish_reason="stop")
+            return [NS(prompt_token_ids=[0, 1], outputs=[reply]) for _ in conversations]
+
+    mod.SamplingParams, mod.LLM = SamplingParams, LLM
+    monkeypatch.setitem(sys.modules, "vllm", mod)
+
+
+def test_thinking_sampling_and_switch_reach_vllm(monkeypatch):
+    from demand_sim import backends
+    log = []
+    _fake_vllm(monkeypatch, log)
+    cfg = _cfg(model=ModelConfig(name="Qwen/Qwen3-8B", temperature=0.6, top_p=0.95,
+                                 top_k=20, min_p=0.0, max_tokens=2048,
+                                 chat_template_kwargs={"enable_thinking": True}))
+    replies = backends.VLLMBackend(cfg).generate([[{"role": "user", "content": "hi"}]], [7])
+
+    sampling = dict(next(v for k, v in log if k == "sampling"))
+    assert sampling == {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0.0,
+                        "max_tokens": 2048, "seed": 7}
+    assert next(v for k, v in log if k == "chat")["chat_template_kwargs"] == {
+        "enable_thinking": True}
+    # The <think> block must land in `reasoning`, not in the answer the history sees.
+    parsed = parse_response(replies[0].text, UNITS)
+    assert parsed.quantity == 250 and "$10 of rice" in parsed.reasoning
+    assert "<think>" not in parsed.answer_text
+
+
+def test_unset_truncation_is_not_sent_to_vllm(monkeypatch):
+    """A pre-Qwen3 config must produce the sampling call it always produced.
+
+    vLLM's "disabled" value for top_k has been both 0 and -1 across versions, so
+    passing None or a guessed sentinel would silently re-sample every older run.
+    """
+    from demand_sim import backends
+    log = []
+    _fake_vllm(monkeypatch, log)
+    backends.VLLMBackend(_cfg(model=ModelConfig(name="Qwen/Qwen2.5-7B-Instruct"))).generate(
+        [[{"role": "user", "content": "hi"}]], [7])
+
+    sampling = next(v for k, v in log if k == "sampling")
+    assert "top_k" not in sampling and "min_p" not in sampling
+
+
+def test_config_saved_before_truncation_keys_still_resumes(tmp_path):
+    import yaml
+    from demand_sim.run import config_differences
+    old = tmp_path / "old"
+    run(_cfg(n_trials=2), old)
+    saved = yaml.safe_load((old / "config.yaml").read_text())
+    del saved["model"]["top_k"], saved["model"]["min_p"]  # a pre-2026-11-09 config.yaml
+
+    assert config_differences(saved, dataclasses.asdict(_cfg(n_trials=2))) == []
+    assert run(_cfg(n_trials=4), old) == 0
+
+
+def test_qwen3_arm_mirrors_the_hosted_reasoning_run():
+    """Qwen3 is a model that reasons unprompted, so it follows gpt5mini_low's flags.
+
+    The grid and both reasoning flags must match the hosted arm, or the three
+    reasoning runs stop being comparable and the arm answers a different question
+    than it claims to. elicit_reasoning in particular would swap the PROMPT, which
+    is the one thing every run in the project holds fixed.
+    """
+    qwen3 = ExperimentConfig.from_yaml("configs/pilot-qwen3.yaml")
+    hosted = ExperimentConfig.from_yaml("configs/pilot_huit_gpt5mini_low.yaml")
+    pilot = ExperimentConfig.from_yaml("configs/pilot.yaml")
+
+    assert not qwen3.elicit_reasoning and not qwen3.keep_reasoning_in_history
+    assert (qwen3.elicit_reasoning, qwen3.keep_reasoning_in_history) == (
+        hosted.elicit_reasoning, hosted.keep_reasoning_in_history)
+    for field in ("prices", "constant_price", "trajectories", "setups", "units",
+                  "personas", "seed", "paired_random"):
+        assert getattr(qwen3, field) == getattr(pilot, field), field
+    # Thinking on, and room to do it: max_tokens 16 would truncate every scratchpad.
+    assert qwen3.model.chat_template_kwargs == {"enable_thinking": True}
+    assert qwen3.model.max_tokens >= 1024
+
+
+def test_qwen3_pair_differs_only_by_the_thinking_switch():
+    """The control arm is what makes the thinking arm attributable.
+
+    Against the Qwen2.5 pilot the thinking arm moves weights, max_tokens AND
+    sampling at once. Holding all three fixed and toggling only the chat template
+    is the whole point of the pair, so anything else drifting between the two
+    configs silently turns it back into an unattributable comparison. The files'
+    headers differ by design, so this compares the LOADED configs.
+    """
+    from demand_sim.run import config_differences
+    think = ExperimentConfig.from_yaml("configs/pilot-qwen3.yaml")
+    nothink = ExperimentConfig.from_yaml("configs/pilot-qwen3-nothink.yaml")
+
+    diffs = {d.split(":")[0] for d in config_differences(dataclasses.asdict(think),
+                                                         dataclasses.asdict(nothink))}
+    assert diffs == {"name", "model.chat_template_kwargs.enable_thinking"}
+    assert nothink.model.chat_template_kwargs == {"enable_thinking": False}
+
+
+def test_qwen3_smoke_measures_length_without_truncating():
+    """The shakeout's cap must exceed the full run's, or it measures its own ceiling."""
+    smoke = ExperimentConfig.from_yaml("configs/smoke-qwen3.yaml")
+    think = ExperimentConfig.from_yaml("configs/pilot-qwen3.yaml")
+    assert smoke.model.max_tokens > think.model.max_tokens
+    for field in ("temperature", "top_p", "top_k", "min_p"):
+        assert getattr(smoke.model, field) == getattr(think.model, field)
+    assert smoke.model.chat_template_kwargs == {"enable_thinking": True}
+    # Enough turns for a per-turn collapse in reasoning to be visible at all.
+    assert smoke.T >= 5 and not smoke.keep_reasoning_in_history
