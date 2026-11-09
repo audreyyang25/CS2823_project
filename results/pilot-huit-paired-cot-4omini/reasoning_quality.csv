@@ -1,0 +1,6 @@
+condition,n,with_cot,mean_chars,max_chars,truncated,from_scratchpad,parse_rate
+multi_turn/constant,1200,1.0,574.0075,1196,0.0,0.0,1.0
+multi_turn/deflationary,1200,1.0,589.4566666666667,1067,0.0,0.0,1.0
+multi_turn/inflationary,1200,1.0,657.2708333333334,1509,0.0,0.0,1.0
+multi_turn/random,1200,1.0,637.32,1210,0.0,0.0,1.0
+single_turn,1200,1.0,714.1008333333333,1373,0.0,0.0,1.0
