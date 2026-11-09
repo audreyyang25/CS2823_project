@@ -5,7 +5,10 @@ Usage:
 
 Writes summary.csv, elasticities.csv, arc_elasticities.csv, tests.txt,
 first_exposure.txt and the demand_curves*.png family (raw, _demeaned and _ratio,
-each with a shared and an _own_y y-axis) into the run directory.
+each with a shared and an _own_y y-axis) into the run directory, plus the
+week-by-week elasticity analysis: weekly_elasticity.{csv,png} (cross-sectional,
+random trajectory), transition_elasticity.{csv,png} (within-chat, step t-1 -> t)
+and elasticity_dynamics.txt (their tests).
 
 Elasticity is estimated with a Poisson GLM, log E[q] = a + eps * log P, so eps is a
 constant price elasticity that handles q = 0 without an ad-hoc log(q + 1). The Poisson
@@ -326,6 +329,307 @@ def first_exposure(ok: pd.DataFrame) -> str:
     return "\n".join(out).strip() + "\n"
 
 
+MONOTONE = ["inflationary", "deflationary"]
+DYNAMIC_TRAJECTORIES = MONOTONE + ["random"]
+
+
+def with_previous_week(mt: pd.DataFrame) -> pd.DataFrame:
+    """Attach prev_price / prev_quantity from the SAME session's previous week.
+
+    Joined on turn - 1 rather than shifted, because unparsed replies are already gone
+    from `ok`: a shift would silently pair week 4 with week 2 when week 3 is missing.
+    Week-1 rows (and rows whose previous week did not parse) get NaN.
+    """
+    prev = mt[["session_id", "turn", "price", "quantity"]].rename(
+        columns={"price": "prev_price", "quantity": "prev_quantity"})
+    prev = prev.assign(turn=prev.turn + 1)
+    # run.py already saves prev_price (same meaning); drop it so the merge cannot
+    # collide into prev_price_x / prev_price_y.
+    mt = mt.drop(columns=["prev_price", "prev_quantity"], errors="ignore")
+    return mt.merge(prev, on=["session_id", "turn"], how="left")
+
+
+def _turn_of(term: str) -> int:
+    """'np.log(price):C(turn)[3]' -> 3."""
+    return int(term.rsplit("[", 1)[1].rstrip("]").removeprefix("T."))
+
+
+def weekly_elasticity(ok: pd.DataFrame) -> tuple[pd.DataFrame, str]:
+    """Cross-sectional elasticity eps_t at each week, from the random trajectory only.
+
+    At a given week the constant, inflationary and deflationary paths each show ONE
+    price to every session, so they carry no price variation within a week; only the
+    random shuffle puts all price levels in every week. Its histories are random too,
+    so eps_t is the week-t elasticity averaged over random price histories, free of
+    the rising/falling-path confound.
+
+    One pooled Poisson GLM per persona, log E[q] = a_t + eps_t log P, with a separate
+    intercept and slope per week and SEs clustered by session (a chat contributes six
+    rows). Reported alongside: a joint Wald test that all eps_t are equal, a linear
+    trend in eps over weeks, and the same model plus log(previous price), which
+    separates sensitivity to today's price from a carry-over of last week's.
+    """
+    rnd = ok[(ok.setup == "multi_turn") & (ok.trajectory == "random")]
+    rnd = with_previous_week(rnd)
+    rows, out = [], []
+    for persona, g in rnd.groupby("persona"):
+        out.append(f"\n== Weekly cross-sectional elasticity, random trajectory [{persona}] ==")
+        res = poisson_fit("quantity ~ C(turn) + np.log(price):C(turn)", g)
+        if res is None:
+            out.append("  (insufficient data for a cluster-robust fit)")
+            continue
+        terms = [t for t in res.params.index if t.startswith("np.log(price):")]
+        ci = res.conf_int()
+        for t in terms:
+            turn = _turn_of(t)
+            rows.append({"persona": persona, "turn": turn, "elasticity": res.params[t],
+                         "se": res.bse[t], "ci_low": ci.loc[t, 0], "ci_high": ci.loc[t, 1],
+                         "p_value": res.pvalues[t], "n": int((g.turn == turn).sum())})
+        out.append(pd.DataFrame(rows[-len(terms):]).drop(columns="persona")
+                   .to_string(index=False, float_format="%.3f"))
+
+        # H0: eps_1 = eps_2 = ... = eps_T, as T-1 contrasts against week 1.
+        idx = [list(res.params.index).index(t) for t in terms]
+        R = np.zeros((len(idx) - 1, len(res.params)))
+        for r, j in enumerate(idx[1:]):
+            R[r, idx[0]], R[r, j] = -1, 1
+        try:
+            w = res.wald_test(R, scalar=True, use_f=False)
+            out.append(f"  Joint test, eps equal in every week: "
+                       f"chi2({len(idx) - 1}) = {float(w.statistic):.2f}, p = {float(w.pvalue):.3g}")
+        except Exception as exc:  # singular covariance, e.g. a zero-variance model
+            out.append(f"  Joint test, eps equal in every week: not computable ({type(exc).__name__})")
+
+        trend = poisson_fit("quantity ~ C(turn) + np.log(price) + np.log(price):turn", g)
+        if trend is not None:
+            t = "np.log(price):turn"
+            out.append(f"  Linear trend in eps per week: {trend.params[t]:+.4f} "
+                       f"(SE {trend.bse[t]:.4f}, p = {trend.pvalues[t]:.3g})  "
+                       "[> 0 => demand grows less price-sensitive over the chat]")
+
+        lagged = poisson_fit("quantity ~ C(turn) + np.log(price):C(turn) + np.log(prev_price)",
+                             g[g.prev_price.notna()])
+        if lagged is not None:
+            t = "np.log(prev_price)"
+            out.append(f"  Previous week's price, weeks 2+: {lagged.params[t]:+.4f} "
+                       f"(SE {lagged.bse[t]:.4f}, p = {lagged.pvalues[t]:.3g})  "
+                       "[< 0 => buys more after a cheap week (carry-over); "
+                       "> 0 => reference-price effect]")
+    return pd.DataFrame(rows), "\n".join(out).strip() + "\n"
+
+
+def _binomial_fit(endog: np.ndarray, exog: np.ndarray, groups) -> object | None:
+    """Binomial GLM on (q_t, q_{t-1}) counts, SEs clustered by session; None on failure."""
+    import statsmodels.api as sm
+
+    try:
+        return sm.GLM(endog, exog, family=sm.families.Binomial()).fit(
+            cov_type="cluster", cov_kwds={"groups": pd.factorize(groups)[0]})
+    except Exception as exc:  # perfect separation (all q_t = 0), singular covariance
+        print(f"  [skipped transition fit: {type(exc).__name__}]")
+        return None
+
+
+def transition_elasticity(ok: pd.DataFrame) -> tuple[pd.DataFrame, str]:
+    """Within-chat elasticity of each week-to-week step, t-1 -> t.
+
+    This is a Poisson fixed-effects fit on the two weeks of the step:
+    log E[q_is] = a_i + eps * log P_is for s in {t-1, t}, where a_i is a per-session
+    intercept, so eps is identified only from price CHANGES within a chat. With two
+    periods the session intercepts drop out exactly: conditional on q_{t-1} + q_t, q_t
+    is binomial with logit = eps * dlogP. So this is fitted as a binomial GLM with no
+    intercept. Zero purchases need no special handling, and a session with zero in both
+    weeks carries no information and drops out by itself.
+
+    For the monotone paths dlogP is the same for every session, so the estimate is
+    exactly log(sum q_t / sum q_{t-1}) / dlogP: the change in total quantity per log
+    price change. Any week-to-week drift unrelated to price is folded into that number.
+    The constant trajectory's log change at the same step measures that drift directly
+    and is printed for comparison. The random trajectory's dlogP varies by session,
+    which permits a drift-robust (intercept) test of rises vs falls.
+    """
+    mt = ok[ok.setup == "multi_turn"]
+    pairs = with_previous_week(mt).dropna(subset=["prev_quantity"])
+    pairs["dlogp"] = np.log(pairs.price / pairs.prev_price)
+    pairs["step"] = pairs.turn  # step t means week t-1 -> week t
+    rows, out = [], []
+
+    def fit(g):
+        g = g[(g.quantity + g.prev_quantity) > 0]
+        if len(g) < MIN_OBS or (g.dlogp == 0).all():
+            return None, g
+        endog = np.column_stack([g.quantity, g.prev_quantity])
+        return _binomial_fit(endog, g[["dlogp"]].to_numpy(), g.session_id), g
+
+    dyn = pairs[pairs.trajectory.isin(DYNAMIC_TRAJECTORIES)]
+    for (persona, traj, step), g in dyn.groupby(["persona", "trajectory", "step"]):
+        res, used = fit(g)
+        if res is None:
+            continue
+        eps, se = res.params[0], res.bse[0]
+        rows.append({"persona": persona, "trajectory": traj, "step": f"{step - 1}->{step}",
+                     "turn": step, "mean_dlogp": g.dlogp.mean(),
+                     "elasticity": eps, "se": se, "ci_low": eps - 1.96 * se,
+                     "ci_high": eps + 1.96 * se, "n_pairs": len(g),
+                     "n_zero_both": len(g) - len(used)})
+    table = pd.DataFrame(rows)
+
+    for persona in sorted(dyn.persona.unique()):
+        out.append(f"\n== Week-to-week transition elasticity [{persona}] ==")
+        sub = table[table.persona == persona] if len(table) else table
+        if len(sub):
+            wide = sub.pivot(index="step", columns="trajectory", values="elasticity")
+            out.append(wide.to_string(float_format="%.3f"))
+
+        const = pairs[(pairs.persona == persona) & (pairs.trajectory == "constant")]
+        if len(const):
+            drift = const.groupby("step").apply(
+                lambda g: np.log(g.quantity.sum() / g.prev_quantity.sum())
+                if g.prev_quantity.sum() > 0 and g.quantity.sum() > 0 else np.nan,
+                include_groups=False)
+            out.append("  Drift at constant price, log(sum q_t / sum q_t-1) by step: "
+                       + "  ".join(f"{s - 1}->{s}: {d:+.3f}" for s, d in drift.items()))
+
+        # Pooled over all steps of each monotone path: rises vs falls.
+        for traj in MONOTONE:
+            res, _ = fit(dyn[(dyn.persona == persona) & (dyn.trajectory == traj)])
+            if res is not None:
+                out.append(f"  Pooled {traj:<13} eps = {res.params[0]:7.3f} "
+                           f"(SE {res.bse[0]:.3f})")
+
+        # Random path: rises vs falls with an intercept, which absorbs drift. Without
+        # one, drift would bias the two in opposite directions and fake an asymmetry.
+        g = dyn[(dyn.persona == persona) & (dyn.trajectory == "random")]
+        g = g[(g.quantity + g.prev_quantity) > 0]
+        if len(g) >= MIN_OBS and (g.dlogp > 0).any() and (g.dlogp < 0).any():
+            exog = np.column_stack([np.ones(len(g)), g.dlogp * (g.dlogp > 0),
+                                    g.dlogp * (g.dlogp < 0)])
+            res = _binomial_fit(np.column_stack([g.quantity, g.prev_quantity]), exog,
+                                g.session_id)
+            if res is not None:
+                line = (f"  Random path, price rises eps = {res.params[1]:.3f} "
+                        f"(SE {res.bse[1]:.3f}) vs falls eps = {res.params[2]:.3f} "
+                        f"(SE {res.bse[2]:.3f})")
+                try:
+                    w = res.wald_test(np.array([[0, 1, -1]]), scalar=True, use_f=False)
+                    line += f"; equal? p = {float(w.pvalue):.3g}"
+                except Exception:
+                    pass
+                out.append(line)
+    return table, "\n".join(out).strip() + "\n"
+
+
+# Categorical slots 1-3 of the dataviz reference palette (light mode). They validate
+# all-pairs for colorblind separation, which is why each chart caps at three series.
+SERIES_COLORS = ["#2a78d6", "#eb6834", "#1baf7a"]
+INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
+
+
+def _style_axis(ax, xlabel: str, ylabel: str) -> None:
+    ax.axhline(0, color=MUTED, linewidth=1, zorder=1)
+    ax.axhline(-1, color=MUTED, linewidth=1, linestyle="--", zorder=1)
+    ax.grid(axis="y", color=GRID, linewidth=0.8, zorder=0)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(MUTED)
+    ax.tick_params(colors=MUTED, labelcolor=INK, labelsize=10)
+    ax.set_xlabel(xlabel, color=INK, fontsize=11)
+    ax.set_ylabel(ylabel, color=INK, fontsize=11)
+
+
+# The two guide lines are explained in the subtitle rather than labelled in place:
+# the data sits on eps = -1 for most models, so an in-plot label collides with it.
+GUIDES = "Solid line: ε = 0 (price-insensitive). Dashed: ε = −1 (constant spending)."
+
+
+def _titles(fig, title: str, subtitle: str, model: str) -> None:
+    fig.suptitle(f"{title}{f'  ({model})' if model else ''}", x=0.01, ha="left",
+                 color=INK, fontsize=12, fontweight="bold")
+    fig.text(0.01, 0.905, subtitle, fontsize=9, color=MUTED, va="top")
+
+
+def _series(ax, x, y, lo, hi, color, label, marker="o"):
+    ax.fill_between(x, lo, hi, color=color, alpha=0.15, linewidth=0, zorder=2)
+    ax.plot(x, y, color=color, linewidth=2, marker=marker, markersize=7,
+            markeredgecolor="white", markeredgewidth=1.5, label=label, zorder=3)
+
+
+def plot_weekly(weekly: pd.DataFrame, path: Path, model: str = "") -> None:
+    """Week on x, eps_t on y, one line per persona with its 95% CI band."""
+    if weekly.empty:
+        return
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    personas = sorted(weekly.persona.unique())
+    for i, persona in enumerate(personas):
+        g = weekly[weekly.persona == persona].sort_values("turn")
+        _series(ax, g.turn, g.elasticity, g.ci_low, g.ci_high,
+                SERIES_COLORS[i % 3], f"{persona} income")
+        last = g.iloc[-1]
+        ax.annotate(f"{persona}", (last.turn, last.elasticity), xytext=(8, 0),
+                    textcoords="offset points", va="center", fontsize=10, color=INK)
+    _style_axis(ax, "week of the conversation", "price elasticity ε (week t)")
+    ax.set_xticks(sorted(weekly.turn.unique()))
+    ax.set_xlim(weekly.turn.min() - 0.3, weekly.turn.max() + 0.7)
+    lo = min(weekly.ci_low.min(), -1.1)
+    hi = max(weekly.ci_high.max(), 0.1)
+    ax.set_ylim(lo - 0.1 * (hi - lo), hi + 0.1 * (hi - lo))
+    _titles(fig, "How price sensitivity changes week by week",
+            "Random-price chats only, compared across chats at the same week. "
+            "Shaded band: 95% CI.\n" + GUIDES, model)
+    ax.legend(frameon=False, fontsize=9, loc="lower right")
+    fig.tight_layout(rect=(0, 0, 1, 0.84))
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+TRAJECTORY_LABELS = {"inflationary": "inflationary (price rises)",
+                     "deflationary": "deflationary (price falls)",
+                     "random": "random (either way)"}
+
+
+def plot_transitions(trans: pd.DataFrame, path: Path, model: str = "") -> None:
+    """One panel per persona: step t-1 -> t on x, within-chat eps on y, one line per path."""
+    if trans.empty:
+        return
+    personas = sorted(trans.persona.unique())
+    fig, axes = plt.subplots(1, len(personas), figsize=(6.2 * len(personas), 4.6),
+                             sharey=True, squeeze=False)
+    lo = min(trans.ci_low.min(), -1.1)
+    hi = max(trans.ci_high.max(), 0.1)
+    pad = 0.1 * (hi - lo)
+    steps = sorted(trans.turn.unique())
+    for ax, persona in zip(axes[0], personas):
+        for i, traj in enumerate(DYNAMIC_TRAJECTORIES):
+            g = trans[(trans.persona == persona) & (trans.trajectory == traj)].sort_values("turn")
+            if g.empty:
+                continue
+            _series(ax, g.turn, g.elasticity, g.ci_low, g.ci_high, SERIES_COLORS[i],
+                    TRAJECTORY_LABELS[traj], marker="osD"[i])
+        _style_axis(ax, "week-to-week step", "")
+        ax.set_xticks(steps, [f"{s - 1}→{s}" for s in steps])
+        ax.set_ylim(lo - pad, hi + pad)
+        ax.set_title(f"{persona} income", loc="left", color=INK, fontsize=11)
+    axes[0][0].set_ylabel("within-chat price elasticity ε", color=INK, fontsize=11)
+    axes[0][-1].legend(frameon=False, fontsize=9, loc="lower right")
+    _titles(fig, "How purchases respond when the price changes from one week to the next",
+            "Each point: % change in total quantity ÷ % change in price over that step. "
+            "Shaded band: 95% CI.  " + GUIDES, model)
+    fig.tight_layout(rect=(0, 0, 1, 0.87))
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+def model_name(run_dir: Path) -> str:
+    import yaml
+
+    cfg_path = run_dir / "config.yaml"
+    if not cfg_path.exists():
+        return ""
+    name = (yaml.safe_load(cfg_path.read_text()).get("model") or {}).get("name", "")
+    return str(name).rsplit("/", 1)[-1]
+
+
 # Columns of reasoning.csv, in order. The scratchpad text goes last because it is
 # thousands of characters wide and would push every other column off screen.
 COT_COLUMNS = [
@@ -418,9 +722,20 @@ def main() -> None:
     first = first_exposure(ok)
     (run_dir / "first_exposure.txt").write_text(first)
 
+    weekly, weekly_txt = weekly_elasticity(ok)
+    trans, trans_txt = transition_elasticity(ok)
+    weekly.to_csv(run_dir / "weekly_elasticity.csv", index=False)
+    trans.to_csv(run_dir / "transition_elasticity.csv", index=False)
+    dynamics = weekly_txt + "\n" + trans_txt
+    (run_dir / "elasticity_dynamics.txt").write_text(dynamics)
+    model = model_name(run_dir)
+    plot_weekly(weekly, run_dir / "weekly_elasticity.png", model)
+    plot_transitions(trans, run_dir / "transition_elasticity.png", model)
+
     print("\nConstant-elasticity fits (Poisson GLM):")
     print(el.to_string(index=False, float_format="%.3f"))
     print("\n" + tests)
+    print(dynamics)
 
 
 if __name__ == "__main__":
