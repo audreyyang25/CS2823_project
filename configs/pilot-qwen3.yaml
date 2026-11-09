@@ -38,12 +38,24 @@
 #
 #   chat_template_kwargs: enable_thinking: true. The whole arm, in one key.
 #
-#   max_tokens: 16 -> 2048. THE change you cannot skip. A thinking model spends
-#     hundreds of tokens before answering, so at 16 every reply is cut off
-#     mid-scratchpad and parses to None. 2048 is an ESTIMATE: run
-#     configs/smoke-qwen3.yaml first and read `truncated` and `max_chars` per size in
-#     reasoning_quality.csv (analyze.py warns above 2%). The fix for truncation is a
-#     bigger number here, not a rerun at the same setting.
+#   max_tokens: 16 -> 3072, MEASURED, not estimated. A thinking model spends over a
+#     thousand tokens before answering, so at 16 every reply is cut off mid-scratchpad
+#     and parses to None. The smoke (job_1794236366413_9l3dx8, 2026-11-09, 100 calls
+#     per size) gives the real distribution of output tokens:
+#                    mean   p50    p90    p99    max
+#       Qwen3-4B      987   764   1751   3072   3072   (1 reply hit the 3072 ceiling)
+#       Qwen3-8B     1448  1541   2225   2867   2867
+#       Qwen3-14B    1183  1115   2098   2529   2529
+#     and so the truncation rate each cap would produce:
+#                    2048   2560   3072
+#       Qwen3-4B      3.0%   3.0%   1.0%
+#       Qwen3-8B     13.0%   4.0%   0.0%
+#       Qwen3-14B    10.0%   0.0%   0.0%
+#     The 2048 this replaced would have truncated ~1 reply in 8 on the two larger
+#     sizes, well past the 2% analyze.py warns at. 3072 clears it everywhere. Note the
+#     4B's remaining 1% is a reply that hit the SMOKE's own 3072 ceiling, so its true
+#     length is unknown and probably a repetition loop no cap would fix. Prompts max
+#     out at 335 tokens, so 3072 leaves max_model_len 5120 a wide margin.
 #
 #   temperature 1.0 -> 0.6, top_p 1.0 -> 0.95, top_k 20, min_p 0. Qwen3's model card
 #     prescribes exactly these for thinking mode and warns that greedy or
@@ -119,7 +131,7 @@ model:
   top_p: 0.95
   top_k: 20
   min_p: 0.0
-  max_tokens: 2048          # NOT 16: room to think. Verify with the smoke first.
+  max_tokens: 3072          # measured off the smoke, not guessed; see header
   vllm_kwargs:
     # 5120, not 8192: the longest context the experiment can produce is a week-6
     # history (~370 tokens) plus the generation cap, i.e. ~3440 even at the smoke's

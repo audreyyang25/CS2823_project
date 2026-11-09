@@ -7,7 +7,7 @@
 #
 #                    Qwen2.5 pilot          Qwen3 thinking arm
 #   weights          Qwen2.5-Instruct       Qwen3 (different pre- AND post-training)
-#   max_tokens       16                     2048
+#   max_tokens       16                     3072
 #   sampling         temperature 1.0        0.6 / 0.95 / top_k 20 / min_p 0
 #
 # The token budget alone is suspect: CLAUDE.md records that what a reply has room to
@@ -39,10 +39,13 @@
 # not Qwen's recommended configuration for non-thinking use, so it is not a fair
 # standalone Qwen3 benchmark -- worth a footnote if it is ever quoted as one.
 #
-# max_tokens stays 2048 for the same reason, though a non-thinking reply needs ~16.
+# max_tokens stays 3072 for the same reason, though a non-thinking reply needs ~16.
 # Generation stops at EOS, so the unused cap costs nothing and keeps the arms
-# comparable. The comment on max_tokens below describes the THINKING arm's reason for
-# the value; here it is held fixed rather than needed.
+# comparable -- and it MUST stay equal to the thinking arm's, or the pair stops being
+# a one-variable contrast and the guard test fails. 3072 was measured off the smoke
+# (job_1794236366413_9l3dx8): see pilot-qwen3.yaml's header for the distribution and
+# the truncation rate each candidate cap would have produced. Here the cap is held
+# fixed rather than needed, so if the thinking arm's cap ever moves, move this too.
 #
 # A test (test_qwen3_pair_differs_only_by_the_thinking_switch) asserts the two LOADED
 # configs differ in exactly {name, enable_thinking}. Trust that over diffing the files,
@@ -102,7 +105,7 @@ model:
   top_p: 0.95
   top_k: 20
   min_p: 0.0
-  max_tokens: 2048          # NOT 16: room to think. Verify with the smoke first.
+  max_tokens: 3072          # held equal to the thinking arm; see header
   vllm_kwargs:
     # 5120, not 8192: the longest context the experiment can produce is a week-6
     # history (~370 tokens) plus the generation cap, i.e. ~3440 even at the smoke's

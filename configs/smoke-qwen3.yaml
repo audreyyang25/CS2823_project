@@ -3,9 +3,12 @@
 # decide whether the full 6000-call arm is worth paying for, and it cannot answer any
 # of them if it is smaller than this:
 #
-#  1. HOW LONG DOES IT THINK? max_tokens here is 3072, deliberately far above the
-#     2048 the full config uses, so almost nothing truncates and the measured
-#     distribution is the TRUE one. A smoke that truncates tells you only that it
+#  1. HOW LONG DOES IT THINK? max_tokens here is 4096, deliberately above the 3072 the
+#     full config uses, so almost nothing truncates and the measured distribution is
+#     the TRUE one. It was 3072 on the 2026-11-09 run (job_1794236366413_9l3dx8) when
+#     the full arm was still at 2048, and ONE Qwen3-4B reply hit that ceiling -- so
+#     that reply's real length is still unknown, which is exactly the blind spot this
+#     invariant exists to prevent. Keep this cap above the full arm's, always. A smoke that truncates tells you only that it
 #     truncated. Read reasoning_quality.csv (mean_chars / max_chars / truncated) and
 #     set the full run's max_tokens from the tail you actually see, per model size --
 #     a 14B does not think for the same length as a 4B.
@@ -66,11 +69,11 @@ model:
   top_p: 0.95
   top_k: 20
   min_p: 0.0
-  max_tokens: 3072          # ABOVE the full run's 2048 on purpose -- see point 1
+  max_tokens: 4096          # ABOVE the full run's 3072 on purpose -- see point 1
   vllm_kwargs:
     # 5120, not 8192: the longest context the experiment can produce is a week-6
-    # history (~370 tokens) plus the generation cap, i.e. ~3440 even at the smoke's
-    # 3072. On a 48 GB L40, Qwen3-14B's 29.5 GB of weights leave only ~14 GB of KV
+    # history (335 tokens, measured) plus the generation cap, i.e. ~4430 even at the
+    # smoke's 4096. On a 48 GB L40, Qwen3-14B's 29.5 GB of weights leave only ~14 GB of KV
     # cache, so an 8192 ceiling reserves blocks per sequence that nothing ever uses
     # and narrows the batch vLLM can keep in flight. Raise it only if a real reply
     # is cut off by the CONTEXT rather than by max_tokens -- that shows up as
