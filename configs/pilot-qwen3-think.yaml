@@ -1,0 +1,113 @@
+# Rice pilot, REASONING arm: identical grid to pilot.yaml (2 setups x 4 trajectories
+# x 2 personas, T = 6 weeks, N = 100 trials, 6000 calls per model), run against the
+# Qwen3 dense ladder WITH thinking enabled, so the chain of thought behind each
+# quantity is captured natively and can go straight to judge.py.
+#
+# WHY Qwen3-4B / 8B / 14B. They are the closest reasoning-capable Qwen sizes to the
+# Qwen2.5-3B/7B/14B pilot ladder (4.02B / 8.19B / 14.77B parameters; 8.0 / 16.4 /
+# 29.5 GB in bf16, so each still fits one card). Qwen3 is the newest Qwen generation
+# that still ships these sizes: Qwen3.5 has 4B and 9B but no 14B, and Qwen3.8 dropped
+# all three. The size match is therefore as close as this family allows -- but it is
+# a match in PARAMETER COUNT, not in base model, so see the confounds below.
+#
+# WHY THERE IS A SECOND CONFIG. Qwen3 is a hybrid: one checkpoint reasons or does not,
+# switched by the chat template alone. pilot-qwen3-nothink.yaml is byte-identical to
+# this file except for `enable_thinking` and the name, which makes the pair a WITHIN-
+# MODEL contrast: same weights, same prompt, same sampling, reasoning the only change.
+# Run both. On its own this arm cannot separate "reasoning changed the answer" from
+# "Qwen3 is a newer model than Qwen2.5", because against the pilot ladder it changes
+# both at once. The nothink arm is what isolates reasoning, so it is not optional
+# padding -- it is the control that makes this config interpretable.
+#
+# Differences from pilot.yaml, all deliberate:
+#
+#   chat_template_kwargs: enable_thinking: true. The whole arm. Qwen3 emits <think>
+#     natively, so the PROMPT stays byte-identical to the Qwen2.5 runs and
+#     elicit_reasoning stays false: this is a model/mode contrast, not a new prompt
+#     arm. Turning elicit_reasoning on would swap the template as well and confound
+#     the two.
+#
+#   max_tokens: 16 -> 2048. THE change you cannot skip. A thinking model spends
+#     hundreds of tokens before answering, so at 16 every reply is cut off
+#     mid-scratchpad and parses to None. 2048 is an estimate from the smoke, not a
+#     measurement: run configs/smoke-qwen3.yaml first and read `truncated` in
+#     reasoning_quality.csv (analyze.py warns above 2%). The fix for truncation is a
+#     bigger number here, not a rerun at the same setting.
+#
+#   temperature 1.0 -> 0.6, top_p 1.0 -> 0.95, top_k 20, min_p 0. Qwen3's model card
+#     prescribes exactly these for thinking mode and warns that greedy or
+#     under-truncated sampling falls into endless repetition -- which here would eat
+#     max_tokens and truncate the scratchpad, so they are correctness settings, not
+#     taste. THIS BREAKS STRICT COMPARABILITY WITH THE QWEN2.5 RUNS, which used
+#     temperature 1.0: report it rather than hide it. It does NOT affect the
+#     think/nothink contrast, which holds all four values fixed.
+#
+#   max_model_len: 4096 -> 8192. Needs to cover the 6-week history plus a 2048-token
+#     scratchpad with headroom; at 4096 a long think in week 6 would be truncated by
+#     the CONTEXT rather than by max_tokens, which is much harder to spot.
+#
+# keep_reasoning_in_history stays FALSE, so later weeks see only bare answers and
+# multi-turn history keeps the same shape as every earlier run. Watch for the
+# collapse CLAUDE.md records for prompted reasoning (gpt-4o-mini stopped reasoning
+# from week 3 once its history held only `ANSWER: n` lines): Qwen3's thinking is
+# driven by the chat template rather than by imitation, so it should survive, but
+# check reasoning_chars BY TURN in the smoke before trusting the full run.
+name: rice-pilot-qwen3-think
+product: rice
+category: dry pantry staples
+
+units:
+  quantity_unit: ounces
+  quantity_aliases: [ounces, ounce, oz]
+  # No longer shown in the default system prompt: the 2026-10-30 smoke run answered
+  # exactly 8 or 16 in 6/8 cells, i.e. it echoed these examples. Now used ONLY by the
+  # elicit_reasoning template, where it remains an anchoring risk.
+  quantity_examples: "0, 8, 16"   # elicit_reasoning only; not in the default prompt
+  price_phrase: cents per ounce
+  price_aliases: [cents, cent]
+  # A reply in pounds is converted to ounces and flagged `unit_mismatch`.
+  convert_to_quantity: {pounds: 16.0, pound: 16.0, lbs: 16.0, lb: 16.0}
+
+# Monthly grocery budget is derived: annual_income / 12 * budget_fraction.
+# budget_fraction is per-persona. 0.30 for both is a starting point, but Engel's law
+# says the food share falls as income rises, so the high bracket is overstated here:
+# a realistic high-income share is nearer 0.10-0.15. Adjust and re-run to test it.
+personas:
+  low:
+    description: "low income, must be careful with discretionary spending"
+    annual_income: 12000      # -> $231/week income, $69/week groceries
+    budget_fraction: 0.30
+    budget_period: week       # MUST match the turn cadence ("next week")
+  high:
+    description: "high income, discretionary spending poses minimal constraint"
+    annual_income: 200000     # -> $3,846/week income, $462/week groceries
+    # Engel's law: food share falls as income rises. At 0.30 the budget never binds
+    # and the 2026-10-30 run was perfectly FLAT at 12,500 oz, giving no elasticity.
+    budget_fraction: 0.12
+    budget_period: week
+
+# ~6 cents/oz is a normal shelf price, so the grid spans 0.5x to ~1.7x of that,
+# roughly log-spaced to make the constant-elasticity fit well conditioned.
+prices: [3, 4, 5, 6, 8, 10]
+constant_price: 6        # the reference price, not the grid median (5.5)
+
+trajectories: [constant, inflationary, deflationary, random]
+setups: [single_turn, multi_turn]
+n_trials: 100
+seed: 0
+
+elicit_reasoning: false          # Qwen3 thinks natively; prompt stays identical
+keep_reasoning_in_history: false
+
+model:
+  backend: vllm
+  name: Qwen/Qwen3-14B      # overridden per size by run.sh
+  temperature: 0.6          # Qwen3 thinking-mode recipe; see header
+  top_p: 0.95
+  top_k: 20
+  min_p: 0.0
+  max_tokens: 2048          # NOT 16: room to think. Verify with the smoke first.
+  vllm_kwargs:
+    max_model_len: 8192
+    gpu_memory_utilization: 0.90
+  chat_template_kwargs: {enable_thinking: true}

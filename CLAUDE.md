@@ -118,6 +118,34 @@ A reply cut off by the token limit is `truncated`; under `elicit_reasoning`, one
 before its `ANSWER:` line gets `quantity: null` instead of a number salvaged from the
 reasoning. `has_answer_line: false` with a quantity means the model answered loosely.
 
+**Native `<think>` models are a fourth mode, and the cheapest one to analyse.** A hybrid
+model like Qwen3 reasons when the chat template says to, so the arm is one config key —
+`model.chat_template_kwargs: {enable_thinking: true}` — and the *prompt stays
+byte-identical* to the non-reasoning runs. That makes it a clean model/mode contrast
+rather than another prompt arm, which is why `elicit_reasoning` stays **false** here:
+turning it on would swap the template as well and confound the two. The scratchpad comes
+back in the reply text, so `parse_response` already splits it into `reasoning`
+(`_THINK_CLOSE_RE` covers the closing-tag-only shape these templates produce) and
+`judge.py` reads it with no new plumbing. Two things bite:
+`model.max_tokens` must be ~2048, not 16, or every reply is cut off mid-scratchpad and
+parses to `None`; and `model.top_k` / `model.min_p` exist for this family because Qwen3's
+card prescribes temperature 0.6 / top_p 0.95 / top_k 20 / min_p 0 and warns that
+under-truncated sampling loops forever — which here burns `max_tokens` and truncates.
+Both default to `None` and are sent to vLLM **only when set**, since vLLM's "disabled"
+value for `top_k` has been both 0 and -1 across versions; a key absent from an older
+`config.yaml` reads back as `None`, so every pre-2026-11-09 run still resumes unchanged.
+
+Because a hybrid checkpoint answers with *and* without a scratchpad, the arm ships as a
+**pair**: `configs/pilot-qwen3-think.yaml` and `configs/pilot-qwen3-nothink.yaml` differ
+in `enable_thinking` and nothing else (a test asserts exactly that). The pair is the
+point. Comparing the thinking arm against the Qwen2.5 pilot changes reasoning *and*
+Qwen2.5 -> Qwen3 at once, so any difference is unattributable; the nothink arm is the
+within-model control that isolates reasoning. Both arms use the thinking-mode sampling
+values, deliberately **not** Qwen's non-thinking recipe, so that sampling is not a second
+variable inside the one contrast meant to be clean — at the cost of the nothink arm not
+being a fair standalone Qwen3 benchmark. Note both differ from the Qwen2.5 runs'
+temperature 1.0: that confound is real, disclose it rather than hide it.
+
 **`analyze.py`** estimates elasticity with a Poisson GLM, `log E[q] = a + ε·log P`, which
 handles `q = 0` without a `log(q+1)` fudge, and clusters standard errors by `session_id`
 because answers within one chat are not independent. It builds a `condition` column
@@ -157,7 +185,22 @@ paid probes and are not in C3's docs: never "simplify" any of it without re-prob
 
 The full 100-trial pilot is **done**: job `job_1793815072136_xewsay` (2026-11-04) ran the
 3B/7B/14B ladder on one L40, 6000 calls each, parse rates 99.9/99.9/100%, 7m47s of billed
-time for £0.12. `run.sh` points at `configs/pilot.yaml`; `configs/smoke.yaml` is the shakeout.
+time for £0.12. `configs/smoke.yaml` is its shakeout.
+
+The **Qwen3 reasoning arm is built but not yet run** (2026-11-09). `run.sh` now points at
+`configs/smoke-qwen3.yaml` and the Qwen3 ladder, and `.c3` at `a100-80gb-pcie` with an
+08:00:00 limit — l40 returned `503 PROVIDER_UNAVAILABLE` on 2026-11-07, and a thinking run
+is decode-bound, so the 80 GB card's much larger KV cache is what keeps vLLM's batch wide.
+Sizes are `Qwen/Qwen3-{4B,8B,14B}` (4.02B / 8.19B / 14.77B, 8.0 / 16.4 / 29.5 GB bf16): the
+closest reasoning-capable Qwen sizes to the 3B/7B/14B ladder, and the newest Qwen generation
+that still ships all three — Qwen3.5 has 4B and 9B but no 14B, and Qwen3.8 dropped all of
+them. **Run the smoke first and read `max_chars` per model size out of
+`reasoning_quality.csv`:** the full arm's `max_tokens: 2048` is an estimate, the smoke caps
+at 3072 on purpose so it measures the real distribution instead of its own ceiling, and the
+fix for truncation is a bigger cap, not a rerun at the same one. Also check
+`reasoning_chars` **by turn**, not in aggregate — with `keep_reasoning_in_history: false`
+gpt-4o-mini stopped reasoning from week 3 once its history held only `ANSWER: n` lines, and
+whether template-driven thinking survives that is a prediction, not a measurement.
 
 **The headline elasticities are a prompt artifact, not a finding.** Every multi-turn fit lands
 near -1 and tightens with model size (14B deflationary/low = -0.998, SE 0.001), because the

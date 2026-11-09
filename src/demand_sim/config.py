@@ -68,6 +68,15 @@ class ModelConfig:
     name: str = "Qwen/Qwen2.5-7B-Instruct"
     temperature: float = 1.0
     top_p: float = 1.0
+    # vLLM-only, and left unset (None) on every pre-2026-11-09 config so those runs
+    # stay bit-identical and resumable: a key absent from a saved config.yaml reads
+    # back as None, which config_differences() sees as unchanged. Qwen3's own model
+    # card calls top_k=20, min_p=0 part of the thinking-mode recipe (with
+    # temperature 0.6, top_p 0.95) and warns that greedy or under-truncated sampling
+    # falls into endless repetition -- which here would burn max_tokens and truncate
+    # the scratchpad, so these are correctness settings for that family, not tuning.
+    top_k: int | None = None
+    min_p: float | None = None
     # Output cap. For a reasoning model (reasoning_effort set) it is max_output_tokens
     # and INCLUDES the hidden reasoning, so it must be far above 16.
     max_tokens: int = 16

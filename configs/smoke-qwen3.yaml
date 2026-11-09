@@ -1,0 +1,73 @@
+# Qwen3 thinking shakeout: 100 generation calls per model, 300 across the ladder.
+# Run this BEFORE pilot-qwen3-think.yaml. It exists to measure three things that
+# decide whether the full 6000-call arm is worth paying for, and it cannot answer any
+# of them if it is smaller than this:
+#
+#  1. HOW LONG DOES IT THINK? max_tokens here is 3072, deliberately far above the
+#     2048 the full config uses, so almost nothing truncates and the measured
+#     distribution is the TRUE one. A smoke that truncates tells you only that it
+#     truncated. Read reasoning_quality.csv (mean_chars / max_chars / truncated) and
+#     set the full run's max_tokens from the tail you actually see, per model size --
+#     a 14B does not think for the same length as a 4B.
+#
+#  2. DOES THINKING SURVIVE MULTI-TURN? keep_reasoning_in_history is false, so weeks
+#     2-5 see only bare `ANSWER: n` lines. CLAUDE.md records gpt-4o-mini giving up
+#     reasoning from week 3 under exactly that setup (27/60 replies reasoned).
+#     Qwen3's thinking comes from the chat template rather than from imitating its
+#     own history, so it should hold, but that is a prediction. Check reasoning_chars
+#     BY TURN, not just in aggregate: a per-turn collapse averages away.
+#
+#  3. DOES THE PARSE STILL WORK? A <think> block in front of the answer is a new
+#     shape for parse_response. Watch the parse rate analyze.py prints, plus
+#     quantity_from_reasoning (a number salvaged from inside the scratchpad, which is
+#     low quality) and unit_mismatch.
+#
+# Five price levels, not two, so multi_turn builds a 5-week history -- enough turns
+# for a per-turn collapse to be visible at all. Single-turn enumerates the same five
+# levels, giving the no-history baseline for thinking length at each price.
+name: rice-smoke-qwen3
+product: rice
+category: dry pantry staples
+
+units:
+  quantity_unit: ounces
+  quantity_aliases: [ounces, ounce, oz]
+  quantity_examples: "0, 8, 16"   # elicit_reasoning only; not in the default prompt
+  price_phrase: cents per ounce
+  price_aliases: [cents, cent]
+  convert_to_quantity: {pounds: 16.0, pound: 16.0, lbs: 16.0, lb: 16.0}
+
+personas:
+  low:
+    description: "low income, must be careful with discretionary spending"
+    annual_income: 12000
+    budget_fraction: 0.30
+    budget_period: week
+  high:
+    description: "high income, discretionary spending poses minimal constraint"
+    annual_income: 200000
+    budget_fraction: 0.12
+    budget_period: week
+
+prices: [3, 4, 6, 8, 10]
+constant_price: 6
+trajectories: [inflationary]
+setups: [single_turn, multi_turn]
+n_trials: 5
+seed: 0
+
+elicit_reasoning: false
+keep_reasoning_in_history: false
+
+model:
+  backend: vllm
+  name: Qwen/Qwen3-14B      # overridden per size by run.sh
+  temperature: 0.6          # same sampling as the full arm, so lengths transfer
+  top_p: 0.95
+  top_k: 20
+  min_p: 0.0
+  max_tokens: 3072          # ABOVE the full run's 2048 on purpose -- see point 1
+  vllm_kwargs:
+    max_model_len: 8192
+    gpu_memory_utilization: 0.90
+  chat_template_kwargs: {enable_thinking: true}

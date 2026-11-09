@@ -1,0 +1,92 @@
+# Rice pilot, NO-THINKING CONTROL for pilot-qwen3-think.yaml. Same Qwen3-4B/8B/14B
+# checkpoints, same prompt, same grid, same sampling -- thinking switched OFF in the
+# chat template. That one line is the entire difference between the two configs, and
+# `diff configs/pilot-qwen3-think.yaml configs/pilot-qwen3-nothink.yaml` is meant to
+# show only this header, `name`, and `enable_thinking`. Keep it that way.
+#
+# WHY THIS ARM EXISTS. Comparing pilot-qwen3-think against the Qwen2.5-3B/7B/14B
+# pilot changes two things at once: reasoning on/off AND Qwen2.5 -> Qwen3. Any
+# difference in elasticity is then unattributable. Qwen3 is a hybrid model, so the
+# same weights answer with and without a scratchpad, and this pair isolates reasoning
+# exactly. It is also the cheap half of the experiment: with no scratchpad to decode,
+# replies are a few tokens and the run costs about what the original pilot did.
+#
+# WHAT IT IS FOR, concretely. CLAUDE.md's headline is that every multi-turn
+# elasticity lands near -1 because the model computes budget_share / price, i.e. the
+# number is arithmetic rather than preference. The question this pair answers is
+# whether an explicit scratchpad changes that: does visible reasoning break the unit
+# elasticity, or does it just show the model doing the same division out loud?
+# Compare `elasticities.csv` between the two arms, and read judge.py's
+# `spend_target_explains_quantity` on the thinking arm -- a high rate there with an
+# unchanged -1 means reasoning narrates the arithmetic instead of replacing it.
+#
+# SAMPLING IS DELIBERATELY NOT QWEN'S NON-THINKING RECIPE. Qwen's card suggests
+# temperature 0.7 / top_p 0.8 without thinking, but using it would put a sampling
+# difference inside the one contrast that is supposed to be clean. Both arms keep the
+# thinking-mode values (0.6 / 0.95 / top_k 20 / min_p 0) so reasoning is the only
+# variable. The cost is that this arm is not Qwen's recommended configuration for
+# non-thinking use; that is the right trade for a control, and worth a footnote if
+# this arm is ever quoted as a standalone Qwen3 benchmark.
+#
+# max_tokens stays 2048 for the same reason -- identical to the thinking arm even
+# though a non-thinking reply needs ~16. Generation stops at EOS, so the unused cap
+# costs nothing and keeps the configs diffable down to one substantive line.
+name: rice-pilot-qwen3-nothink
+product: rice
+category: dry pantry staples
+
+units:
+  quantity_unit: ounces
+  quantity_aliases: [ounces, ounce, oz]
+  # No longer shown in the default system prompt: the 2026-10-30 smoke run answered
+  # exactly 8 or 16 in 6/8 cells, i.e. it echoed these examples. Now used ONLY by the
+  # elicit_reasoning template, where it remains an anchoring risk.
+  quantity_examples: "0, 8, 16"   # elicit_reasoning only; not in the default prompt
+  price_phrase: cents per ounce
+  price_aliases: [cents, cent]
+  # A reply in pounds is converted to ounces and flagged `unit_mismatch`.
+  convert_to_quantity: {pounds: 16.0, pound: 16.0, lbs: 16.0, lb: 16.0}
+
+# Monthly grocery budget is derived: annual_income / 12 * budget_fraction.
+# budget_fraction is per-persona. 0.30 for both is a starting point, but Engel's law
+# says the food share falls as income rises, so the high bracket is overstated here:
+# a realistic high-income share is nearer 0.10-0.15. Adjust and re-run to test it.
+personas:
+  low:
+    description: "low income, must be careful with discretionary spending"
+    annual_income: 12000      # -> $231/week income, $69/week groceries
+    budget_fraction: 0.30
+    budget_period: week       # MUST match the turn cadence ("next week")
+  high:
+    description: "high income, discretionary spending poses minimal constraint"
+    annual_income: 200000     # -> $3,846/week income, $462/week groceries
+    # Engel's law: food share falls as income rises. At 0.30 the budget never binds
+    # and the 2026-10-30 run was perfectly FLAT at 12,500 oz, giving no elasticity.
+    budget_fraction: 0.12
+    budget_period: week
+
+# ~6 cents/oz is a normal shelf price, so the grid spans 0.5x to ~1.7x of that,
+# roughly log-spaced to make the constant-elasticity fit well conditioned.
+prices: [3, 4, 5, 6, 8, 10]
+constant_price: 6        # the reference price, not the grid median (5.5)
+
+trajectories: [constant, inflationary, deflationary, random]
+setups: [single_turn, multi_turn]
+n_trials: 100
+seed: 0
+
+elicit_reasoning: false          # Qwen3 thinks natively; prompt stays identical
+keep_reasoning_in_history: false
+
+model:
+  backend: vllm
+  name: Qwen/Qwen3-14B      # overridden per size by run.sh
+  temperature: 0.6          # Qwen3 thinking-mode recipe; see header
+  top_p: 0.95
+  top_k: 20
+  min_p: 0.0
+  max_tokens: 2048          # NOT 16: room to think. Verify with the smoke first.
+  vllm_kwargs:
+    max_model_len: 8192
+    gpu_memory_utilization: 0.90
+  chat_template_kwargs: {enable_thinking: false}

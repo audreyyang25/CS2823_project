@@ -70,12 +70,18 @@ class VLLMBackend(Backend):
     def generate(self, conversations, seeds):
         from vllm import SamplingParams
 
+        # top_k/min_p are passed ONLY when configured. vLLM's own "disabled" values
+        # differ by version (top_k has been both 0 and -1), so sending None or a
+        # guessed sentinel is how a run silently gets sampling it never asked for.
+        truncation = {k: v for k, v in (("top_k", self.cfg.top_k),
+                                        ("min_p", self.cfg.min_p)) if v is not None}
         params = [
             SamplingParams(
                 temperature=self.cfg.temperature,
                 top_p=self.cfg.top_p,
                 max_tokens=self.cfg.max_tokens,
                 seed=seed,
+                **truncation,
             )
             for seed in seeds
         ]
