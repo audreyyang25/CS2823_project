@@ -1,0 +1,49 @@
+== Weekly cross-sectional elasticity, random trajectory [high] ==
+ turn  elasticity    se  ci_low  ci_high  p_value   n
+    1      -0.367 0.247  -0.851    0.116    0.137 100
+    2      -0.518 0.404  -1.309    0.273    0.199 100
+    3      -1.155 0.201  -1.549   -0.761    0.000 100
+    4      -0.482 0.341  -1.150    0.187    0.158 100
+    5      -0.884 0.225  -1.325   -0.444    0.000 100
+    6      -0.950 0.363  -1.661   -0.239    0.009 100
+  Joint test, eps equal in every week: chi2(5) = 8.80, p = 0.117
+  Linear trend in eps per week: -0.0922 (SE 0.1060, p = 0.384)  [> 0 => demand grows less price-sensitive over the chat]
+  Previous week's price, weeks 2+: -0.0344 (SE 0.0769, p = 0.655)  [< 0 => buys more after a cheap week (carry-over); > 0 => reference-price effect]
+
+== Weekly cross-sectional elasticity, random trajectory [low] ==
+ turn  elasticity    se  ci_low  ci_high  p_value   n
+    1      -1.156 0.243  -1.631   -0.680    0.000 100
+    2      -1.262 0.186  -1.626   -0.898    0.000 100
+    3      -1.084 0.327  -1.725   -0.442    0.001 100
+    4      -0.727 0.155  -1.032   -0.423    0.000 100
+    5      -1.198 0.194  -1.577   -0.819    0.000 100
+    6      -1.639 0.288  -2.203   -1.074    0.000 100
+  Joint test, eps equal in every week: chi2(5) = 9.44, p = 0.0928
+  Linear trend in eps per week: -0.0641 (SE 0.0769, p = 0.405)  [> 0 => demand grows less price-sensitive over the chat]
+  Previous week's price, weeks 2+: +0.0642 (SE 0.0487, p = 0.187)  [< 0 => buys more after a cheap week (carry-over); > 0 => reference-price effect]
+
+== Week-to-week transition elasticity [high] ==
+trajectory  deflationary  inflationary  random
+step                                          
+1->2              -1.628        -0.453  -0.575
+2->3              -1.039        -0.610  -0.730
+3->4              -1.478        -0.489  -0.849
+4->5              -1.028        -0.827  -0.795
+5->6              -0.777        -1.268  -0.721
+  Drift at constant price, log(sum q_t / sum q_t-1) by step: 1->2: +0.069  2->3: +0.048  3->4: +0.053  4->5: +0.077  5->6: +0.079
+  Pooled inflationary  eps =  -0.664 (SE 0.096)
+  Pooled deflationary  eps =  -1.023 (SE 0.031)
+  Random path, price rises eps = -0.757 (SE 0.046) vs falls eps = -0.716 (SE 0.050); equal? p = 0.564
+
+== Week-to-week transition elasticity [low] ==
+trajectory  deflationary  inflationary  random
+step                                          
+1->2              -1.727        -1.050  -1.276
+2->3              -1.307        -1.322  -1.183
+3->4              -1.280        -1.193  -1.209
+4->5              -1.110        -1.008  -1.170
+5->6              -0.968        -1.192  -1.124
+  Drift at constant price, log(sum q_t / sum q_t-1) by step: 1->2: +0.040  2->3: +0.009  3->4: +0.011  4->5: -0.015  5->6: +0.003
+  Pooled inflationary  eps =  -1.121 (SE 0.054)
+  Pooled deflationary  eps =  -1.153 (SE 0.034)
+  Random path, price rises eps = -1.186 (SE 0.044) vs falls eps = -1.178 (SE 0.058); equal? p = 0.913

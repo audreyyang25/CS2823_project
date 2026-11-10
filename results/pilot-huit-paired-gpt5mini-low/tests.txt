@@ -29,10 +29,12 @@ C(trajectory, Treatment('inflationary'))[T.deflationary] 0.4504 0.0702 0.0000
   P=  10.00  infl= 93.80  defl=119.72  MWU p=1.53e-05
 
 == Constant-price drift over turns [high] (turn != 0 => history effect) ==
-  (insufficient data for a cluster-robust fit)
+       coef     se      p
+turn 0.0168 0.0167 0.3125
 
 == Constant-price drift over turns [low] (turn != 0 => history effect) ==
-  (insufficient data for a cluster-robust fit)
+        coef     se      p
+turn -0.0048 0.0044 0.2728
 
 == H3 persona elasticity difference [multi_turn] ==
                                    coef     se      p

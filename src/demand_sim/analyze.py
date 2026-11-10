@@ -577,8 +577,10 @@ def plot_weekly(weekly: pd.DataFrame, path: Path, model: str = "") -> None:
     _titles(fig, "How price sensitivity changes week by week",
             "Random-price chats only, compared across chats at the same week. "
             "Shaded band: 95% CI.\n" + GUIDES, model)
-    ax.legend(frameon=False, fontsize=9, loc="lower right")
-    fig.tight_layout(rect=(0, 0, 1, 0.84))
+    # Legend below the axes: inside, it lands on whichever CI band reaches that corner.
+    fig.legend(*ax.get_legend_handles_labels(), loc="lower center", ncol=len(personas),
+               frameon=False, fontsize=9.5)
+    fig.tight_layout(rect=(0, 0.06, 1, 0.84))
     fig.savefig(path, dpi=200)
     plt.close(fig)
 
@@ -611,11 +613,13 @@ def plot_transitions(trans: pd.DataFrame, path: Path, model: str = "") -> None:
         ax.set_ylim(lo - pad, hi + pad)
         ax.set_title(f"{persona} income", loc="left", color=INK, fontsize=11)
     axes[0][0].set_ylabel("within-chat price elasticity ε", color=INK, fontsize=11)
-    axes[0][-1].legend(frameon=False, fontsize=9, loc="lower right")
     _titles(fig, "How purchases respond when the price changes from one week to the next",
             "Each point: % change in total quantity ÷ % change in price over that step. "
             "Shaded band: 95% CI.  " + GUIDES, model)
-    fig.tight_layout(rect=(0, 0, 1, 0.87))
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False,
+               fontsize=9.5)
+    fig.tight_layout(rect=(0, 0.07, 1, 0.87))
     fig.savefig(path, dpi=200)
     plt.close(fig)
 
@@ -626,8 +630,16 @@ def model_name(run_dir: Path) -> str:
     cfg_path = run_dir / "config.yaml"
     if not cfg_path.exists():
         return ""
-    name = (yaml.safe_load(cfg_path.read_text()).get("model") or {}).get("name", "")
-    return str(name).rsplit("/", 1)[-1]
+    cfg = yaml.safe_load(cfg_path.read_text())
+    model = cfg.get("model") or {}
+    name = str(model.get("name", "")).rsplit("/", 1)[-1]
+    # The treatment arm belongs in the title: the plain and prompted-CoT runs share a
+    # model name, and their plots must not be mistakable for one another.
+    if model.get("reasoning_effort"):
+        name += f", reasoning effort {model['reasoning_effort']}"
+    if cfg.get("elicit_reasoning"):
+        name += ", prompted CoT"
+    return name
 
 
 # Columns of reasoning.csv, in order. The scratchpad text goes last because it is
