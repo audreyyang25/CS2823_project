@@ -133,11 +133,38 @@ def _user_message(cfg: ExperimentConfig, s: Session, t: int) -> Message:
             "content": user_prompt(t + 1, s.prices[t], cfg.product, cfg.category, cfg.units)}
 
 
-def _assistant_message(cfg: ExperimentConfig, raw: str, answer_text: str) -> Message:
-    # By default only the answer goes back into the context, so the scratchpad does
-    # not accumulate across weeks.
-    return {"role": "assistant",
-            "content": raw if cfg.keep_reasoning_in_history else (answer_text or raw)}
+def _assistant_message(cfg: ExperimentConfig, raw: str, answer_text: str,
+                       reasoning: str = "") -> Message:
+    """Build the assistant turn the LATER weeks will see.
+
+    By default only the answer goes back into the context, so the scratchpad does not
+    accumulate across weeks. `reasoning` is needed to honour that: a reply cut off
+    mid-scratchpad has NO text after its `<think>`, so `answer_text` is empty, and a
+    blanket `answer_text or raw` fallback put the entire scratchpad into the history --
+    the exact opposite of what keep_reasoning_in_history: false promises.
+
+    That is not hypothetical. It killed job_1794239769015_2dtu5h (Qwen3-4B thinking,
+    2026-11-09) at turn 6 of 6: 32 of 5200 replies (0.6%) hit the 3072-token cap, each
+    adding ~3070 tokens to its own session's history, and the two sessions that
+    truncated TWICE pushed their week-6 prompt past max_model_len 5120. vLLM rejects an
+    over-long prompt for the whole batch, so two sessions out of 2000 destroyed a turn
+    of 800 calls.
+
+    So `raw` is a fallback ONLY for a reply that produced no scratchpad at all (a plain
+    model answering loosely, which is what the fallback was written for). When
+    reasoning WAS split out and no answer survives, the turn contributes an empty
+    message: an honest missing observation. The alternative -- injecting the salvaged
+    `quantity` -- would put a number in the history that the model never actually
+    stated, and those salvaged numbers carry `quantity_from_reasoning` precisely
+    because a figure lifted from inside a scratchpad is as likely a price or a budget
+    as a quantity. Affected rows are flagged `truncated`, so analysis can drop the
+    sessions that contain one.
+    """
+    if cfg.keep_reasoning_in_history:
+        return {"role": "assistant", "content": raw}
+    if answer_text:
+        return {"role": "assistant", "content": answer_text}
+    return {"role": "assistant", "content": "" if reasoning else raw}
 
 
 def _parse(cfg: ExperimentConfig, reply: Reply):
@@ -241,7 +268,8 @@ def _restore(cfg: ExperimentConfig, sessions: list[Session], rows: list[dict]) -
                     f"{sid} turn {t + 1} was run at price {r['price']} but this grid has "
                     f"{s.prices[t]} (made by an older version?); use a fresh --out directory")
             s.messages.append(_user_message(cfg, s, t))
-            s.messages.append(_assistant_message(cfg, r["raw_response"], r["answer_text"]))
+            s.messages.append(_assistant_message(cfg, r["raw_response"], r["answer_text"],
+                                                 r.get("reasoning") or ""))
             s.turns.append(r)
 
 
@@ -327,7 +355,8 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> int:
                     continue
                 reply = as_reply(reply)
                 parsed = _parse(cfg, reply)
-                s.messages.append(_assistant_message(cfg, parsed.raw, parsed.answer_text))
+                s.messages.append(_assistant_message(cfg, parsed.raw, parsed.answer_text,
+                                                     parsed.reasoning))
                 row = _make_row(cfg, s, t, parsed, seeds[i], reply)
                 s.turns.append(row)
                 f.write(json.dumps(row) + "\n")

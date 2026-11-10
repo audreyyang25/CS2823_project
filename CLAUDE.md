@@ -116,7 +116,21 @@ Every reply also records `input_tokens`, `output_tokens`, `reasoning_tokens` and
 `hit_token_limit`, and `run.py` prints the token totals, so a smoke run prices a full one.
 A reply cut off by the token limit is `truncated`; under `elicit_reasoning`, one cut off
 before its `ANSWER:` line gets `quantity: null` instead of a number salvaged from the
-reasoning. `has_answer_line: false` with a quantity means the model answered loosely.
+reasoning. `has_answer_line: false` with a quantity means the model answered loosely. **A reply truncated
+mid-scratchpad must never reach the history.** `_assistant_message`'s old
+`answer_text or raw` fallback did exactly that -- a reply cut off inside `<think>` has
+no text after it, so the whole ~3070-token scratchpad went into the context that later
+weeks see, the opposite of `keep_reasoning_in_history: false`. It killed
+`job_1794239769015_2dtu5h` (Qwen3-4B thinking, 2026-11-09) at turn 6 of 6: 32 of 5200
+replies (0.6%) truncated, and the two sessions that truncated TWICE pushed their week-6
+prompt to 5121 tokens against `max_model_len` 5120. **vLLM rejects an over-long prompt
+for the whole batch, so two sessions out of 2000 destroyed a turn of 800 calls** -- worth
+remembering when sizing `max_model_len`, because the blast radius of one bad prompt is
+the entire turn. `raw` is now a fallback only for a reply with no scratchpad at all;
+when reasoning was split out and no answer survives, the turn contributes an empty
+message rather than a salvaged number the model never stated. Those rows keep
+`truncated` and `quantity_from_reasoning`, so analysis can drop the sessions holding
+one.
 
 **Native `<think>` models are a fourth mode, and the cheapest one to analyse.** A hybrid
 model like Qwen3 reasons when the chat template says to, so the arm is one config key —

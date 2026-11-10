@@ -647,3 +647,74 @@ def test_qwen3_smoke_measures_length_without_truncating():
     assert smoke.model.chat_template_kwargs == {"enable_thinking": True}
     # Enough turns for a per-turn collapse in reasoning to be visible at all.
     assert smoke.T >= 5 and not smoke.keep_reasoning_in_history
+
+
+def test_truncated_scratchpad_does_not_enter_the_history():
+    """A reply cut off mid-<think> must not put its scratchpad into later weeks.
+
+    Regression for job_1794239769015_2dtu5h: `answer_text or raw` fell back to the
+    full ~3070-token scratchpad whenever a reply was truncated before producing an
+    answer, so two sessions out of 2000 inflated their week-6 prompt past
+    max_model_len and vLLM rejected the entire 800-call batch.
+    """
+    from demand_sim.run import _assistant_message
+    cfg = _cfg(keep_reasoning_in_history=False)
+    scratchpad = "x" * 11000
+    raw = f"<think>{scratchpad}"          # opened, never closed: cut off by max_tokens
+    parsed = parse_response(raw, UNITS)
+    assert parsed.truncated and not parsed.answer_text.strip()
+
+    msg = _assistant_message(cfg, parsed.raw, parsed.answer_text, parsed.reasoning)
+    assert scratchpad not in msg["content"]
+    assert len(msg["content"]) < 50
+
+    # With the flag ON the scratchpad is kept, which is that flag's whole purpose.
+    kept = _assistant_message(_cfg(keep_reasoning_in_history=True),
+                              parsed.raw, parsed.answer_text, parsed.reasoning)
+    assert scratchpad in kept["content"]
+
+
+def test_reply_without_a_scratchpad_still_falls_back_to_raw():
+    """The `raw` fallback must survive for its original case: a loose plain answer.
+
+    A model that replies "160" with no scratchpad has empty answer_text for a
+    completely different reason, and dropping that would blank its history.
+    """
+    from demand_sim.run import _assistant_message
+    parsed = parse_response("160", UNITS)
+    msg = _assistant_message(_cfg(keep_reasoning_in_history=False),
+                             parsed.raw, parsed.answer_text, parsed.reasoning)
+    assert msg["content"].strip() == "160"
+
+
+def test_a_truncated_turn_keeps_later_prompts_small(tmp_path, monkeypatch):
+    """End-to-end: a truncated week must not inflate the weeks after it.
+
+    This is the shape that failed on C3 -- the leak is only visible once a session
+    carries a truncated turn into the weeks that follow it.
+    """
+    from demand_sim import run as run_mod
+    from demand_sim.backends import Backend, Reply
+
+    class TruncatingBackend(Backend):
+        """Answers normally except in week 2, where it is cut off mid-scratchpad."""
+
+        def __init__(self):
+            self.turn = 0
+
+        def generate(self, conversations, seeds):
+            self.turn += 1
+            if self.turn == 2:
+                return [Reply(text="<think>" + "y" * 9000, hit_token_limit=True)
+                        for _ in conversations]
+            return [Reply(text="<think>brief</think>\nANSWER: 100") for _ in conversations]
+
+    monkeypatch.setattr(run_mod, "make_backend", lambda cfg: TruncatingBackend())
+    out = tmp_path / "out"
+    run(_cfg(n_trials=1, keep_reasoning_in_history=False), out)
+
+    rows = [json.loads(l) for l in (out / "responses.jsonl").open()]
+    assert any(r["truncated"] for r in rows), "the fixture never truncated"
+    transcripts = [json.loads(l) for l in (out / "transcripts.jsonl").open()]
+    worst = max(sum(len(m["content"]) for m in t["messages"]) for t in transcripts)
+    assert worst < 4000, f"a truncated week leaked into the history: {worst} chars"
