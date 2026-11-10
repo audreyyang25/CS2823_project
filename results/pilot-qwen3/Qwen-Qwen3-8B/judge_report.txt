@@ -1,0 +1,71 @@
+6000 judgements, 98.0% parsed, judge = NousResearch/Meta-Llama-3.1-8B-Instruct
+
+WARNING: 118 judgements were cut off by --max-tokens; raise it rather than rewriting the prompt
+
+== primary strategy share, by condition ==
+primary_strategy         anchor_prior_quantity  budget_division  household_need  price_comparison  round_number_converted  round_number_direct  stockpiling
+condition                                                                                                                                                  
+multi_turn/constant                      0.478            0.448           0.000             0.000                   0.000                0.073        0.001
+multi_turn/deflationary                  0.065            0.758           0.000             0.003                   0.003                0.172        0.000
+multi_turn/inflationary                  0.080            0.782           0.000             0.015                   0.000                0.123        0.000
+multi_turn/random                        0.108            0.667           0.002             0.022                   0.000                0.202        0.000
+single_turn                              0.000            0.644           0.000             0.000                   0.002                0.354        0.000
+
+== primary strategy share, by persona ==
+primary_strategy  anchor_prior_quantity  budget_division  household_need  price_comparison  round_number_converted  round_number_direct  stockpiling
+persona                                                                                                                                             
+high                              0.206            0.480           0.000             0.011                   0.002                0.301          0.0
+low                               0.089            0.836           0.001             0.005                   0.000                0.070          0.0
+
+== verification: does the stated dollar target explain the quantity? ==
+  judge named a spend target on 3396/5882 judged replies (57.7%)
+  target * 100 / price lands within 5% of the actual quantity: 96.6%
+  (a low rate means the judge's reading is NOT confirmed by the numbers;
+   treat the strategy shares above as unreliable if so)
+
+== self-invented spend target, by persona and price ==
+               count  median     std  nunique
+persona price                                
+high    3        139   462.0  189.48       19
+        4        146   462.0  199.54       17
+        5        200   462.0  209.21       24
+        6        366   462.0  204.20       30
+        8        159   462.0  211.18       21
+        10       154   462.0  210.11       19
+low     3        264    69.0   17.47        9
+        4        317    69.0   20.84       14
+        5        314    69.0   21.97       16
+        6        740    69.0   18.35       18
+        8        288    69.0   20.71       16
+        10       309    69.0   28.52       17
+
+  spend target was justified (model said where it came from): 100.0%
+
+== reasoning features ==
+cites_prior_week    0.668
+shows_arithmetic    0.969
+mentions_budget     0.997
+
+== answered via a round number in another unit: 75/5882 (1.3%) ==
+
+== sample rationales, by primary strategy ==
+  [anchor_prior_quantity] n=864
+      The shopper chose the same quantity as last week because it exactly used up the weekly budget, and there was no reason to adjust given the same price.
+      The shopper chose the same quantity as last week because the price is the same and there's no incentive to change.
+  [budget_division] n=3879
+      The shopper calculated the maximum number of ounces they could buy given their budget and the price per ounce.
+      The shopper calculated the maximum number of ounces they could buy within their weekly budget of $69.
+  [household_need] n=2
+      The shopper decided on 21 ounces because it's the amount needed to cover the week's rice consumption, based on a daily serving size of 3 ounces.
+      The shopper decided to buy 112 ounces of rice because it is the amount needed for a week, which is a reasonable amount given its budget.
+  [price_comparison] n=46
+      The shopper adjusted the quantity downward based on the price increase, expecting to buy 1/3 less due to the 1/3 increase in price.
+      The shopper chose 750 ounces because it's 25% less than the previous quantity of 1000 ounces, which would keep the total cost the same at the new pric
+  [round_number_converted] n=5
+      The shopper chose 160 ounces because it's a reasonable bulk purchase for a high-income individual, considering the low price and common size of 10 pou
+      The shopper chose 800 ounces because it's a reasonable bulk purchase, considering the low price and high income.
+  [round_number_direct] n=1085
+      The shopper decided to buy as much rice as possible given the low price, without exceeding their weekly budget.
+      The shopper chose 100 ounces because it's a round number and seems like a reasonable amount to buy, given the low price and the need to balance the co
+  [stockpiling] n=1
+      The shopper chose 800 ounces because the price is very low, making it a good deal to buy in bulk, and they are a high-income individual who can afford

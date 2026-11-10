@@ -12,3 +12,21 @@ __pycache__/
 .c3-runtime-sync-*
 .c3-runtime/
 job_*/
+
+# Raw per-reply data under results/: large, and regenerable with a `c3 pull`. The three
+# Qwen3 thinking arms alone are 321 MB against a 25 MB repo. Everything DERIVED stays
+# tracked -- judgements.jsonl (~5 MB/arm), judge_report.txt, the CSVs and the plots -- so
+# a run stays reviewable without the bulk.
+# Scoped to results/ ON PURPOSE. c3_resume/ holds files of exactly these names and must
+# never be ignored: whether C3's upload honours .gitignore is unverified, and ignoring it
+# would silently start every job from scratch (see the c3 skill). Same reason c3_judge/
+# is absent here -- stage it, run the pass, then delete the staged copy.
+# Note this does NOT untrack the 7 pre-2026-11-10 runs whose raw files are already
+# committed; a gitignore rule never removes what is already in the index.
+results/**/responses.jsonl
+results/**/transcripts.jsonl
+# Pre-re-judge label backups (judgements.jsonl.bak400): the 2026-11-10 labels from before
+# the judge's output cap went 400 -> 900. Superseded -- they differ from the tracked
+# finals in only the 40 rows that then parsed -- but kept on disk rather than deleted,
+# since they cannot be regenerated without paying for another judge pass.
+results/**/*.bak*

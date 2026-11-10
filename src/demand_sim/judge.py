@@ -427,7 +427,21 @@ def main() -> None:
         max_concurrency=args.max_concurrency,
         # 8B judges drift off-format; JSON is short, so cap generation tightly and let
         # vLLM batch the whole set in one pass.
-        vllm_kwargs={"max_model_len": 4096, "gpu_memory_utilization": 0.90},
+        #
+        # max_model_len is 8192, not 4096, because the judged text is now sometimes a
+        # raw scratchpad rather than a reasoning-model summary. Tokenised with Llama
+        # 3.1's own tokenizer, the longest of the 18000 pilot-qwen3 judge prompts is
+        # 3549 tokens (medians 1088/1689/1426 for 4B/8B/14B) -- it FITS under 4096 with
+        # the 400-token output cap, but by 147 tokens, and **vLLM rejects an over-long
+        # prompt for the whole batch**, so that thin a margin risks losing hundreds of
+        # labels to one outlier rather than just that row (see CLAUDE.md on
+        # job_1794239769015_2dtu5h). The bound is structural -- a scratchpad cannot
+        # exceed the experiment's own max_tokens -- so 8192 is permanent headroom, not a
+        # guess, and it cannot change any label: it gates admission and KV sizing only,
+        # and the judge is greedy at temperature 0. Llama 3.1 is a 128k-context model
+        # and its 8B KV cache runs ~0.125 MB/token, so 8192 still leaves an L40 room
+        # for ~27 concurrent sequences; the cost is a little batch width, not capacity.
+        vllm_kwargs={"max_model_len": 8192, "gpu_memory_utilization": 0.90},
     )
     path = judge_run(args.run_dir, model, limit=args.limit, out_name=args.out)
 
