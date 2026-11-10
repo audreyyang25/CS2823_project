@@ -17,7 +17,7 @@ cd "$(dirname "$0")"
 #   configs/smoke-qwen3.yaml        100 calls x 3 sizes, shakeout for the Qwen3 arm
 #   configs/pilot-qwen3.yaml        6000 calls x 3 sizes, Qwen3 reasoning arm
 #   configs/pilot-qwen3-nothink.yaml  ditto, thinking OFF -- its within-model control
-ACTIVE_CONFIG="configs/pilot-qwen3.yaml"
+ACTIVE_CONFIG="configs/pilot-qwen3-nothink.yaml"
 
 # Model-size ladder, smallest first, all in one job so the container and environment
 # overhead is paid once. Each size runs in its OWN python process (vLLM does not
@@ -44,14 +44,14 @@ ACTIVE_CONFIG="configs/pilot-qwen3.yaml"
 # $C3_ARTIFACTS_DIR is collected when a job is KILLED at that limit is unverified,
 # so a limit that bites could cost the whole run rather than just its tail. Deploy
 # three times, moving the uncommented line down each time:
-ACTIVE_MODELS="Qwen/Qwen3-4B"
+#ACTIVE_MODELS="Qwen/Qwen3-4B"
 #ACTIVE_MODELS="Qwen/Qwen3-8B"
 #ACTIVE_MODELS="Qwen/Qwen3-14B"
 # Each job writes results/pilot-qwen3/Qwen-Qwen3-<size>/, so the three assemble into
 # one run directory. The NO-THINKING control does NOT need splitting: ~16-token
 # replies make it ~5 min of decode, so run all three sizes in one job with
 # ACTIVE_CONFIG=configs/pilot-qwen3-nothink.yaml and the full ladder restored:
-#ACTIVE_MODELS="Qwen/Qwen3-4B Qwen/Qwen3-8B Qwen/Qwen3-14B"
+ACTIVE_MODELS="Qwen/Qwen3-4B Qwen/Qwen3-8B Qwen/Qwen3-14B"
 
 CONFIG="${CONFIG:-$ACTIVE_CONFIG}"
 MODELS="${MODEL:-$ACTIVE_MODELS}"   # MODEL=... runs a single size locally
