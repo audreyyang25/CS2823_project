@@ -1,0 +1,29 @@
+== Week-1 quantity by starting trajectory [high] ==
+          start   n     mean      se   median  modal  modal_share
+     constant@6 100 28362.18 2242.11 46200.00  46200         0.61
+ inflationary@3 100 40312.74 1530.78 46200.00  46200         0.87
+deflationary@10 100 23331.00 2298.42 23331.00    462         0.50
+  Kruskal-Wallis across starts: p = 9.2e-09
+  MWU inflationary vs constant: p = 5.78e-06  (ratio of means 1.42)
+  MWU constant vs deflationary: p = 0.119  (ratio of means 1.22)
+  MWU inflationary vs deflationary: p = 1.59e-09  (ratio of means 1.73)
+  Elasticities (Poisson GLM):
+  week 1, all trajectories pooled              eps =  -0.544  (SE 0.080, p = 9.44e-12, n = 400)
+  week 1, random trajectory only               eps =  -0.944  (SE 0.254, p = 0.000206, n = 100)
+  single-turn (also a first exposure)          eps =  -1.145  (SE 0.103, p = 1.36e-28, n = 600)
+  all weeks, multi-turn infl/defl/random       eps =  -0.881  (SE 0.177, p = 6.86e-07, n = 1796)
+
+== Week-1 quantity by starting trajectory [low] ==
+          start   n   mean    se  median  modal  modal_share
+     constant@6 100 120.00  0.00  120.00    120         1.00
+ inflationary@3 100 152.40 18.52  120.00    120         0.97
+deflationary@10 100 120.00  0.00  120.00    120         1.00
+  Kruskal-Wallis across starts: p = 0.0488
+  MWU inflationary vs constant: p = 0.0827  (ratio of means 1.27)
+  MWU constant vs deflationary: p = nan  (ratio of means 1.00)
+  MWU inflationary vs deflationary: p = 0.0827  (ratio of means 1.27)
+  Elasticities (Poisson GLM):
+  week 1, all trajectories pooled              eps =  -0.295  (SE 0.108, p = 0.00641, n = 400)
+  week 1, random trajectory only               eps =  -0.698  (SE 0.338, p = 0.0386, n = 100)
+  single-turn (also a first exposure)          eps =  -0.833  (SE 0.145, p = 9.14e-09, n = 600)
+  all weeks, multi-turn infl/defl/random       eps =  -0.992  (SE 0.030, p = 1.61e-240, n = 1800)
