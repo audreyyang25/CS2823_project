@@ -13,11 +13,9 @@ SYSTEM_TEMPLATE = (
     "Return only your decision as a single integer number of {quantity_unit} to buy."
 )
 
-# Opt-in replacement (cfg.elicit_reasoning). Deviates from Gui and Toubia (2023),
-# so it is a separate treatment, not the default.
-# 2026-11-05: the trailing "(e.g., ANSWER: 16)" was REMOVED. It anchored answers on 16
-# (the same effect seen in the default prompt on 2026-10-30), so reasoning runs from
-# before that date used a different prompt and are not comparable on quantity levels.
+# Opt-in replacement (cfg.elicit_reasoning). It departs from Gui and Toubia (2023), so
+# it is a separate treatment. Neither prompt gives an example answer: one anchored the
+# answers on it.
 SYSTEM_TEMPLATE_REASONING = (
     "You, AI, are a consumer with persona: {persona}. "
     "Your task is to act as a customer buying product {product}. "

@@ -73,7 +73,7 @@ def build_sessions(cfg: ExperimentConfig) -> list[Session]:
             for persona_key in cfg.personas:
                 for trial in range(cfg.n_trials):
                     # Paired: the key omits the persona, so both personas draw the
-                    # same order for trial k. Unpaired is the pre-2026-11-04 scheme.
+                    # same order for trial k.
                     key = (traj, trial) if cfg.paired_random else (traj, persona_key, trial)
                     rng = random.Random(stable_int(cfg.seed, "trajectory", *key))
                     prices = make_trajectory(traj, cfg.prices, cfg.constant_price, rng)
@@ -135,30 +135,12 @@ def _user_message(cfg: ExperimentConfig, s: Session, t: int) -> Message:
 
 def _assistant_message(cfg: ExperimentConfig, raw: str, answer_text: str,
                        reasoning: str = "") -> Message:
-    """Build the assistant turn the LATER weeks will see.
+    """The assistant turn later weeks will see: by default the answer without reasoning.
 
-    By default only the answer goes back into the context, so the scratchpad does not
-    accumulate across weeks. `reasoning` is needed to honour that: a reply cut off
-    mid-scratchpad has NO text after its `<think>`, so `answer_text` is empty, and a
-    blanket `answer_text or raw` fallback put the entire scratchpad into the history --
-    the exact opposite of what keep_reasoning_in_history: false promises.
-
-    That is not hypothetical. It killed job_1794239769015_2dtu5h (Qwen3-4B thinking,
-    2026-11-09) at turn 6 of 6: 32 of 5200 replies (0.6%) hit the 3072-token cap, each
-    adding ~3070 tokens to its own session's history, and the two sessions that
-    truncated TWICE pushed their week-6 prompt past max_model_len 5120. vLLM rejects an
-    over-long prompt for the whole batch, so two sessions out of 2000 destroyed a turn
-    of 800 calls.
-
-    So `raw` is a fallback ONLY for a reply that produced no scratchpad at all (a plain
-    model answering loosely, which is what the fallback was written for). When
-    reasoning WAS split out and no answer survives, the turn contributes an empty
-    message: an honest missing observation. The alternative -- injecting the salvaged
-    `quantity` -- would put a number in the history that the model never actually
-    stated, and those salvaged numbers carry `quantity_from_reasoning` precisely
-    because a figure lifted from inside a scratchpad is as likely a price or a budget
-    as a quantity. Affected rows are flagged `truncated`, so analysis can drop the
-    sessions that contain one.
+    A reply cut off mid-reasoning has no answer text. It contributes an empty message,
+    never its scratchpad (which can push a later prompt past max_model_len, and vLLM
+    then rejects the whole turn's batch) and never a number salvaged from it, which the
+    model did not state. `raw` stands in only for a reply that had no reasoning at all.
     """
     if cfg.keep_reasoning_in_history:
         return {"role": "assistant", "content": raw}
@@ -300,8 +282,8 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> int:
     if cfg_path.exists() and resp_path.exists():
         saved = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
         if "paired_random" not in saved:
-            # Saved before pairing existed, so its random trajectories are unpaired.
-            # Keep them unpaired, or every saved random row would fail the price check.
+            # Saved before pairing existed: keep it unpaired, or its saved random rows
+            # would fail the price check.
             print("note: this run predates paired_random; continuing it unpaired")
             saved["paired_random"] = False
             cfg = dataclasses.replace(cfg, paired_random=False)

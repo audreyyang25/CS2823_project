@@ -203,8 +203,8 @@ class OpenAIBackend(Backend):
 class MockBackend(Backend):
     """Constant-elasticity consumer: E[q] = q_ref * (P / P_ref) ** eps.
 
-    The reference price is the median configured price level, so the mock recalibrates
-    itself when the price grid changes units (dollars per toy -> cents per ounce).
+    The reference price is the median configured price level, so the mock follows any
+    price grid.
     """
 
     def __init__(self, cfg: ExperimentConfig):

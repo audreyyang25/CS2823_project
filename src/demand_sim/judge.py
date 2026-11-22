@@ -2,7 +2,7 @@
 
 `analyze.py` measures what the quantities do; this measures the stated reason behind
 each one. It reads a finished run directory, sends each scratchpad to a judge model
-(Llama 3 by default) and writes one structured label per reply.
+and writes one structured label per reply.
 
 The point is the mechanism behind an apparently arbitrary quantity. Hand-reading the
 gpt-4o-mini run found three distinct routes to a number that looks random:
@@ -282,14 +282,9 @@ def judge_run(
                 continue
             done.add((rec["session_id"], rec["turn"]))
     if limit is not None:
-        # A SAMPLE, not the first N. responses.jsonl is ordered by turn, so head(N)
-        # would be almost all week 1 and miss whole conditions -- useless as a shakeout.
-        # Sorting by a content-keyed hash spreads the pick across conditions, turns and
-        # personas while staying reproducible.
-        #
-        # Selected BEFORE subtracting what is already judged, so `--limit N` always
-        # names the same N rows: picking after would hand a resumed pass a different
-        # sample every time and never finish the first one.
+        # A hash-ordered sample, not the first N: replies are ordered by turn, so a
+        # head would be almost all week 1. Chosen before removing rows already judged,
+        # so `--limit N` names the same rows on every pass and a resumed pass finishes.
         todo.sort(key=lambda r: stable_int("judge-sample", r["session_id"], r["turn"]))
         todo = todo[:limit]
     todo = [r for r in todo if (r["session_id"], r["turn"]) not in done]
@@ -314,10 +309,8 @@ def judge_run(
                 print(f"  [call failed, left for a rerun] {row['session_id']} t{row['turn']}: "
                       f"{type(reply).__name__}")
                 continue
-            # Backends yield a Reply carrying token counts (a bare str for the mock),
-            # so unwrap before parsing. `hit_token_limit` is kept because a judgement
-            # cut off by max_tokens is the likeliest cause of unparseable JSON, and
-            # that is a cap to raise rather than a prompt to rewrite.
+            # hit_token_limit is kept: a judgement cut off by max_tokens is the likeliest
+            # cause of unparseable JSON, which calls for a higher cap, not a new prompt.
             reply = as_reply(reply)
             judged, ok = parse_judgement(reply.text)
             n_bad += not ok
@@ -425,31 +418,15 @@ def main() -> None:
         temperature=args.temperature, top_p=1.0, max_tokens=args.max_tokens,
         base_url=args.base_url, api_key_env=args.api_key_env,
         max_concurrency=args.max_concurrency,
-        # 8B judges drift off-format; JSON is short, so cap generation tightly and let
-        # vLLM batch the whole set in one pass.
-        #
-        # max_model_len is 8192, not 4096, because the judged text is now sometimes a
-        # raw scratchpad rather than a reasoning-model summary. Tokenised with Llama
-        # 3.1's own tokenizer, the longest of the 18000 qwen3-*-think judge prompts is
-        # 3549 tokens (medians 1088/1689/1426 for 4B/8B/14B) -- it FITS under 4096 with
-        # the 400-token output cap, but by 147 tokens, and **vLLM rejects an over-long
-        # prompt for the whole batch**, so that thin a margin risks losing hundreds of
-        # labels to one outlier rather than just that row (see CLAUDE.md on
-        # job_1794239769015_2dtu5h). The bound is structural -- a scratchpad cannot
-        # exceed the experiment's own max_tokens -- so 8192 is permanent headroom, not a
-        # guess, and it cannot change any label: it gates admission and KV sizing only,
-        # and the judge is greedy at temperature 0. Llama 3.1 is a 128k-context model
-        # and its 8B KV cache runs ~0.125 MB/token, so 8192 still leaves an L40 room
-        # for ~27 concurrent sequences; the cost is a little batch width, not capacity.
+        # The longest judge prompt over the Qwen3 scratchpads is 3549 tokens, and vLLM
+        # rejects an over-long prompt for the whole batch, so 8192 leaves real margin.
+        # A scratchpad is bounded by the experiment's max_tokens, so this stays enough.
         vllm_kwargs={"max_model_len": 8192, "gpu_memory_utilization": 0.90},
     )
     path = judge_run(args.run_dir, model, limit=args.limit, out_name=args.out)
 
-    # The summary is pandas/CPU work, and `c3env` carries vLLM but not the analysis
-    # extras -- there is no reason to put pandas on a GPU node for an aggregation. The
-    # labels in judgements.jsonl are the artifact and are already flushed, so a missing
-    # pandas must not fail the job after the GPU work is paid for: summarise locally
-    # from the pulled file instead.
+    # c3env has no pandas, and the labels are already saved, so a C3 job stops here
+    # and the report is built locally with judge_report.
     try:
         import pandas as pd
     except ImportError:

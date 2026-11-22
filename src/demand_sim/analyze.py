@@ -105,10 +105,8 @@ def poisson_fit(formula: str, data: pd.DataFrame):
     raises inside statsmodels. Returning None lets callers skip rather than crash.
     """
     groups = pd.factorize(data.session_id)[0]
-    # Price variation is required only when the formula conditions on price. The
-    # constant-trajectory drift fit (quantity ~ turn) has exactly one price level by
-    # construction, so a blanket price guard made that test unrunnable at any sample
-    # size -- it reported "insufficient data" even with 100 trials and 600 clusters.
+    # Only a fit on price needs price variation: the constant-path drift fit
+    # (quantity ~ turn) has a single price by design.
     needs_price = "price" in formula
     if (len(data) < MIN_OBS
             or (needs_price and data.price.nunique() < 2)

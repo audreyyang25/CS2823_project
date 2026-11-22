@@ -12,16 +12,15 @@ import yaml
 class Units:
     """How quantity and price are worded in prompts and recovered from replies.
 
-    The pilot buys rice by weight: quantities are ounces, prices are cents per ounce.
-    Because prices are now bare numbers ("6 cents per ounce") rather than "$6.00",
-    reply parsing has to tell a quantity from a price by the unit word next to it.
+    Prices are bare numbers ("6 cents per ounce"), so parsing tells a quantity from a
+    price by the unit word next to it.
     """
 
     quantity_unit: str = "ounces"  # how the prompt asks for the amount
     # Words that mark a number as a quantity, for parsing replies.
     quantity_aliases: list[str] = field(default_factory=lambda: ["ounces", "ounce", "oz"])
-    # NOT USED BY ANY PROMPT since 2026-11-05: example quantities anchored answers in
-    # both prompts and were removed. Kept only so existing configs still load.
+    # Unused: example quantities anchored the answers and were removed from every
+    # prompt. Kept so saved configs still load and match.
     quantity_examples: str = "0, 8, 16"
     price_phrase: str = "cents per ounce"  # follows the number in the prompt
     # Words that mark a number as a price, so it is never read as a quantity.
@@ -35,18 +34,11 @@ class Units:
 
 @dataclass
 class Persona:
-    """A demographic cell. The monthly grocery budget is derived, not hand-written.
+    """An income persona whose grocery budget is derived from income, not hand-written.
 
-    budget_fraction is the share of monthly income allocated to groceries, and it is
-    per-persona so it can differ between income brackets. 0.30 is the current default.
-    Note Engel's law: the food share FALLS as income rises (~30% for low earners,
-    ~10-15% for high earners), so holding 0.30 across both brackets overstates the
-    high-income grocery budget. Set a lower fraction on the high persona to model that.
-
-
-    budget_period must match the turn cadence. Each turn says "next week", so a
-    MONTHLY budget hands the model a full month's money at every weekly visit --
-    the 2026-10-30 run spent $120/week against a $300/month budget. Hence "week".
+    budget_fraction is the share of income spent on groceries; it is per persona because
+    the share falls as income rises (Engel's law). budget_period must match the weekly
+    turns, or the model is handed a month's budget every week.
     """
 
     PERIODS_PER_YEAR = {"week": 52.0, "month": 12.0, "year": 1.0}
@@ -65,20 +57,14 @@ class Persona:
 @dataclass
 class ModelConfig:
     backend: str = "vllm"  # "vllm" | "openai" | "mock"
-    name: str = "Qwen/Qwen2.5-7B-Instruct"
+    name: str = "Qwen/Qwen3-8B"
     temperature: float = 1.0
     top_p: float = 1.0
-    # vLLM-only, and left unset (None) on every pre-2026-11-09 config so those runs
-    # stay bit-identical and resumable: a key absent from a saved config.yaml reads
-    # back as None, which config_differences() sees as unchanged. Qwen3's own model
-    # card calls top_k=20, min_p=0 part of the thinking-mode recipe (with
-    # temperature 0.6, top_p 0.95) and warns that greedy or under-truncated sampling
-    # falls into endless repetition -- which here would burn max_tokens and truncate
-    # the scratchpad, so these are correctness settings for that family, not tuning.
+    # vLLM only, and sent only when set, since vLLM's "disabled" value has changed
+    # across versions. Part of Qwen3's thinking-mode sampling recipe.
     top_k: int | None = None
     min_p: float | None = None
-    # Output cap. For a reasoning model (reasoning_effort set) it is max_output_tokens
-    # and INCLUDES the hidden reasoning, so it must be far above 16.
+    # Output cap. With reasoning_effort set it includes the hidden reasoning.
     max_tokens: int = 16
     # vLLM-only engine options (passed straight to vllm.LLM)
     vllm_kwargs: dict = field(default_factory=dict)
@@ -90,10 +76,8 @@ class ModelConfig:
     # Also send the key in this header, for gateways that want one (e.g. HUIT's "api-key")
     api_key_header: str | None = None
     max_concurrency: int = 16
-    # openai-backend reasoning models (gpt-5*, o-series). Setting reasoning_effort
-    # switches to the Responses API: sends max_output_tokens and `reasoning`, and no
-    # temperature/top_p/seed (reasoning models fix sampling). "minimal" did NO
-    # reasoning on gpt-5-mini (probe, 2026-11-05); "low" is the cheapest that does.
+    # openai backend: setting this switches to the Responses API, which sends no
+    # temperature, top_p or seed (reasoning models fix their own sampling).
     reasoning_effort: str | None = None  # "minimal" | "low" | "medium" | "high"
     # Ask for a readable summary of the hidden reasoning: "auto" | "concise" | "detailed".
     # Stored per reply as reasoning_summary; never put back into the chat history.
@@ -106,7 +90,7 @@ class ModelConfig:
 
 @dataclass
 class ExperimentConfig:
-    name: str = "pilot"
+    name: str = "experiment"
     product: str = "rice"
     category: str = "dry pantry staples"
     units: Units = field(default_factory=Units)
@@ -121,17 +105,13 @@ class ExperimentConfig:
     setups: list[str] = field(default_factory=lambda: ["single_turn", "multi_turn"])
     n_trials: int = 10
     seed: int = 0
-    # Random trajectories: give low and high income the SAME shuffle for a given trial
-    # (mt-random-low-k and mt-random-high-k see one order), so persona comparisons in
-    # the random condition are paired rather than carrying order noise. Runs saved
-    # before this option existed were unpaired; resuming one keeps it unpaired.
+    # Give both personas the same random price order for a given trial, so the persona
+    # comparison carries no order noise.
     paired_random: bool = True
-    # Ask for brief reasoning before the integer. Off by default to stay faithful to
-    # Gui and Toubia (2023); needs a larger model.max_tokens when on.
+    # Ask for reasoning before the answer: a different prompt from Gui & Toubia (2023).
     elicit_reasoning: bool = False
-    # Whether a turn's reasoning stays in the context the later turns see. Off mirrors
-    # standard reasoning-model practice (scratchpads are dropped between turns) and
-    # keeps multi-turn history comparable to the non-reasoning runs.
+    # Whether a turn's reasoning stays in the context later turns see. Off, as with
+    # reasoning models, keeps the history comparable to non-reasoning runs.
     keep_reasoning_in_history: bool = False
     model: ModelConfig = field(default_factory=ModelConfig)
 
