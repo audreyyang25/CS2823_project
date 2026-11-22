@@ -7,6 +7,7 @@
 # reasoning: none | prompted (elicit_reasoning) | native (reasoning model or <think>)
 # role:      lead | robustness | control (no-thinking twin of a thinking arm)
 # job:       C3 job id(s); null for runs made against the OpenAI API from a laptop
+# date:      when the results were committed (a C3 run can finish a day earlier)
 
 runs:
   - dir: gpt-5-mini-think-low

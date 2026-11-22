@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
 
+from ..experiment.config import ExperimentConfig
 from .analyze import drop_unstated, excluded_keys, load, poisson_fit
 from .runs import load_runs
 from .style import (GRID, INK, MUTED, PERSONA_COLORS, REASONING_STYLE, SERIES_COLORS,
@@ -70,7 +71,6 @@ PANELS = [
     ("single_turn", "high", "Single-turn\nhigh income"),
 ]
 GAP = 0.8  # extra vertical space between the Qwen block and the OpenAI block
-BUDGET = {"low": 69, "high": 462}
 
 
 # ------------------------------------------------------------------ shared helpers
@@ -253,7 +253,6 @@ def fig_persona(out: Path):
     ax.set_xscale("log")
     ax.xaxis.set_major_formatter(mt.FuncFormatter(lambda v, _: f"{v:,.0f}"))
     ax.set_xlim(10, 3e5)
-    ax.axvline(16 * 6.67, color="none")
     style(ax, "mean quantity at 6¢/oz, constant path (oz, log)", "", grid="x")
     ptitle(ax, "(c) quantity level; label = high ÷ low")
     for a_ in axes:
@@ -441,6 +440,9 @@ def spend_vs_price(out: Path):
               ("Qwen3, thinking", [(r.size, r) for r in qwen if r.role != "control"]),
               ("OpenAI", [(r.label.removeprefix("gpt-"), r) for r in openai])]
     spend = {r.dir: median_spend(r) for _, members in groups for _, r in members}
+    # Every arm shares the personas (a test checks), so the lead's config gives the budgets.
+    personas = ExperimentConfig.from_yaml(LEAD_RUN.config).personas
+    budget = {p: round(personas[p].budget) for p in ("low", "high")}
     markers = ["o", "s", "D"]
     fig, axes = plt.subplots(2, 3, figsize=(10, 5.6), sharex=True)
     for col, (gtitle, members) in enumerate(groups):
@@ -453,7 +455,7 @@ def spend_vs_price(out: Path):
                         mec="white", mew=1.2, label=label, zorder=3)
         for row, persona in enumerate(("low", "high")):
             ax = axes[row, col]
-            ax.axhline(BUDGET[persona], color=MUTED, lw=1, ls=(0, (4, 3)), zorder=1)
+            ax.axhline(budget[persona], color=MUTED, lw=1, ls=(0, (4, 3)), zorder=1)
             ax.set_yscale("log")
             ax.grid(axis="y", color=GRID, lw=0.6, which="both", zorder=0)
             for side in ("top", "right"):
@@ -471,13 +473,13 @@ def spend_vs_price(out: Path):
     for row, persona in enumerate(("low", "high")):
         lo = min(a.get_ylim()[0] for a in axes[row])
         hi = max(a.get_ylim()[1] for a in axes[row])
-        ticks = [1, 3, 10, 30, 69] if persona == "low" else [3, 10, 30, 100, 462]
+        ticks = ([1, 3, 10, 30] if persona == "low" else [3, 10, 30, 100]) + [budget[persona]]
         for a in axes[row]:
             a.set_ylim(lo, hi)
             a.set_yticks([t for t in ticks if lo <= t <= hi])
             a.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"${v:g}"))
             a.yaxis.set_minor_formatter(plt.NullFormatter())
-        axes[row, 2].annotate(f"${BUDGET[persona]} grocery budget", xy=(10, BUDGET[persona]),
+        axes[row, 2].annotate(f"${budget[persona]} grocery budget", xy=(10, budget[persona]),
                               xytext=(0, 3), textcoords="offset points", ha="right",
                               va="bottom", fontsize=7.5, color=MUTED)
     fig.tight_layout()
