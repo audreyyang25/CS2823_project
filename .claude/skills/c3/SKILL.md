@@ -43,12 +43,14 @@ introspecting `LLM.chat` and `SamplingParams`).
 `run.sh` passes `--resume-from c3_resume/<config-name>`, a folder the user stages from the
 last `c3 pull`, and writes to `$C3_ARTIFACTS_DIR/<config-name>` (no timestamp). It is
 deliberately not in `.gitignore` or `.c3ignore`: whether C3's upload honours `.gitignore`
-is unverified, and ignoring it would silently start every job from scratch. Also
+is unverified, and ignoring it would silently start every job from scratch. A test fails
+instead if anything under it is committed. Also
 unverified: whether `$C3_ARTIFACTS_DIR` is collected when a job is killed at its `time:`
 limit (rows are flushed as written, so a partial run survives if it is).
 
-C3 cannot pass an environment variable into a job, so `run.sh` selects its config from the
-`ACTIVE_CONFIG` variable in the file. `CONFIG=... c3 deploy` sets it only in the local CLI and
-the job silently falls back to the default.
+C3 cannot pass an environment variable into a job, so `run.sh` selects its configs from the
+`ACTIVE_CONFIGS` variable in the file (and `judge.sh` its runs from `ACTIVE_RUN`).
+`CONFIGS=... c3 deploy` sets it only in the local CLI and the job silently falls back to the
+default.
 
 `configs/smoke/` holds the shakeouts; run one on C3 before paying for a full arm.

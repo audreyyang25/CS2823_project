@@ -6,8 +6,8 @@ construction, parsing and estimation are **identical** across them and only the 
 substrate differs:
 
 - **Path A — open-weight models, self-hosted.** Offline batched vLLM on a single rented
-  GPU, submitted as a batch job to the C3 platform. Covers Qwen2.5 (3B/7B/14B), Qwen3
-  (4B/8B/14B, thinking and non-thinking), and the Llama-3.1-8B judge.
+  GPU, submitted as a batch job to the C3 platform. Covers Qwen3 (4B/8B/14B, thinking
+  and non-thinking) and the Llama-3.1-8B judge.
 - **Path B — frontier models, hosted API.** An OpenAI-compatible endpoint reached through
   Harvard's HUIT API gateway. Covers gpt-4o-mini and gpt-5-mini.
 
@@ -136,16 +136,16 @@ which fails at load. Any version bump must re-check `nvidia-*-cu12` vs `-cu13` i
 Offline batched generation via `vllm.LLM(...).chat(conversations, sampling_params, chat_template_kwargs)`,
 one `SamplingParams` **per conversation** so each call carries its own seed.
 
-| | Qwen2.5 (non-reasoning) | Qwen3 thinking | Qwen3 non-thinking (control) |
-|---|---|---|---|
-| sizes | 3B / 7B / 14B Instruct | 4B / 8B / 14B | 4B / 8B / 14B |
-| temperature | 1.0 | 0.6 | 0.6 |
-| top_p | 1.0 | 0.95 | 0.95 |
-| top_k / min_p | unset | 20 / 0.0 | 20 / 0.0 |
-| `max_tokens` | 16 | 3072 | 3072 |
-| `max_model_len` | 4096 | 5120 | 5120 |
-| `gpu_memory_utilization` | 0.90 | 0.93 | 0.93 |
-| `chat_template_kwargs` | `{}` | `{enable_thinking: true}` | `{enable_thinking: false}` |
+| | Qwen3 thinking | Qwen3 non-thinking (control) |
+|---|---|---|
+| sizes | 4B / 8B / 14B | 4B / 8B / 14B |
+| temperature | 0.6 | 0.6 |
+| top_p | 0.95 | 0.95 |
+| top_k / min_p | 20 / 0.0 | 20 / 0.0 |
+| `max_tokens` | 3072 | 3072 |
+| `max_model_len` | 5120 | 5120 |
+| `gpu_memory_utilization` | 0.93 | 0.93 |
+| `chat_template_kwargs` | `{enable_thinking: true}` | `{enable_thinking: false}` |
 
 Points worth making explicit in the paper:
 
@@ -154,21 +154,21 @@ Points worth making explicit in the paper:
   here would burn `max_tokens` and truncate the scratchpad — so they are correctness
   settings for that family. `top_k`/`min_p` are sent to vLLM **only when configured**,
   because vLLM's "disabled" sentinel for `top_k` has been both 0 and −1 across versions.
-- **`max_tokens: 3072` was measured, not guessed.** A 100-call smoke per size capped at
-  4096 (deliberately *above* the production cap, so it measures the real distribution
-  rather than its own ceiling) put truncation at 1.0 / 0.0 / 0.0% for 4B/8B/14B; 2048 had
-  given 3.0 / 13.0 / 10.0%, past the 2% threshold `analyze.py` warns at.
+- **`max_tokens: 3072` was measured, not guessed.** A 100-call smoke per size, capped at
+  3072, showed that a 3072 cap truncates 1.0 / 0.0 / 0.0% of replies for 4B/8B/14B, where
+  2048 would have truncated 3.0 / 13.0 / 10.0%, past the 2% threshold `analyze.py` warns
+  at. The smoke configs now cap at 4096, above the production cap, so a future smoke
+  measures the real length distribution rather than its own ceiling.
 - **`max_model_len: 5120` is also measured.** The longest context the grid can produce is a
   week-6 history (~370 tokens) plus the generation cap, ≈3440 even at the smoke's 3072.
   The 8192 it replaced was more than 2× what the experiment can use, which matters on a
   48 GB card: Qwen3-14B's 29.5 GB of weights leave ~14 GB for KV cache (vs ~42 GB on an
   80 GB card), so over-reserving context directly narrows the in-flight batch.
 - **The thinking/non-thinking pair is the only cleanly attributable comparison.** Against
-  the Qwen2.5 pilot the thinking arm moves three things at once — weights, `max_tokens`
-  (16 → 3072) and sampling (1.0 → the thinking recipe) — so a shift in elasticity cannot be
-  assigned to any one of them. The pair holds all three fixed and toggles only the chat
-  template; a test asserts the two *loaded* configs differ in exactly `{name,
-  enable_thinking}`. Both arms keep thinking-mode sampling so that sampling is not a second
+  any other model the thinking arm moves weights, `max_tokens` and sampling at once, so a
+  shift in elasticity cannot be assigned to any one of them. The pair holds all three
+  fixed and toggles only the chat template; a test asserts the two loaded configs differ
+  in exactly `enable_thinking`. Both arms keep thinking-mode sampling so that sampling is not a second
   variable inside the contrast, at the cost of the control not being a fair standalone
   Qwen3 benchmark. It measures "does this model reason when invited", **not** "does
   reasoning capability change demand".
@@ -200,7 +200,6 @@ job: measured separately as 83 s / 99 s / 164 s for 4B / 8B / 14B.
 
 | run | job | wall clock |
 |---|---|---|
-| Qwen2.5 3B/7B/14B, 6000 calls each | `job_1793815072136_xewsay` | 7 m 47 s billed (£0.12) |
 | Qwen3 smoke, 3 sizes × 100 calls | `job_1794236366413_9l3dx8` | 18 m 50 s |
 | Qwen3-4B thinking (initial; failed at turn 6) | `job_1794239769015_2dtu5h` | 23 m 19 s |
 | Qwen3-4B thinking (resumed, turn 6 only) | `job_1794271452660_yo79g3` | 5 m 18 s |
