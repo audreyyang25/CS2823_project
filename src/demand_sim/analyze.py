@@ -42,6 +42,26 @@ def load(run_dir: Path) -> pd.DataFrame:
     return df
 
 
+def drop_unstated(df: pd.DataFrame) -> tuple[pd.DataFrame, str]:
+    """Remove replies whose quantity the model never stated, and what they contaminated.
+
+    A reply that is `truncated` or whose number was salvaged from inside its scratchpad
+    (`quantity_from_reasoning`) is not a decision. In a multi-turn chat it also left an
+    empty turn in the history every later week saw, so the whole session goes; a
+    single-turn reply has no history, so only the row goes.
+    """
+    flags = [c for c in ("truncated", "quantity_from_reasoning") if c in df]
+    if not flags:
+        return df, "no truncation flags recorded; nothing excluded"
+    bad = df[flags].fillna(False).astype(bool).any(axis=1)
+    multi = df.setup == "multi_turn"
+    tainted = set(df.loc[bad & multi, "session_id"])
+    drop = bad | df.session_id.isin(tainted)
+    note = (f"excluded {int(drop.sum())} of {len(df)} rows: {int(bad.sum())} unstated "
+            f"quantities, {len(tainted)} multi-turn sessions dropped whole")
+    return df[~drop].copy(), note
+
+
 def axis_labels(run_dir: Path) -> tuple[str, str]:
     """Unit-aware plot labels, read from the config the run saved alongside itself."""
     import yaml
@@ -692,15 +712,16 @@ def main() -> None:
     parser.add_argument("run_dir", type=Path)
     run_dir = parser.parse_args().run_dir
 
-    df = load(run_dir)
+    raw = load(run_dir)
+    df, excluded = drop_unstated(raw)
     ok = df[df.parse_ok].copy()
     ok["quantity"] = ok.quantity.astype(int)
-    print(f"{len(df)} responses, parse rate {df.parse_ok.mean():.1%}")
-    if "reasoning_chars" in df and (with_cot := df.reasoning_chars > 0).any():
+    print(f"{len(raw)} responses, parse rate {raw.parse_ok.mean():.1%}; {excluded}")
+    if "reasoning_chars" in raw and (with_cot := raw.reasoning_chars > 0).any():
         print(f"reasoning text on {with_cot.mean():.1%} of replies "
-              f"(mean {df.loc[with_cot, 'reasoning_chars'].mean():.0f} chars); "
-              f"{df.truncated.sum()} truncated, "
-              f"{df.quantity_from_reasoning.sum()} quantities read out of the scratchpad")
+              f"(mean {raw.loc[with_cot, 'reasoning_chars'].mean():.0f} chars); "
+              f"{raw.truncated.sum()} truncated, "
+              f"{raw.quantity_from_reasoning.sum()} quantities read out of the scratchpad")
     if "unit_mismatch" in df and df.unit_mismatch.any():
         print(f"WARNING: {df.unit_mismatch.sum()} replies were converted from another "
               f"unit (flagged unit_mismatch); inspect them before trusting levels")
@@ -712,10 +733,11 @@ def main() -> None:
     arc_elasticities(summary).to_csv(run_dir / "arc_elasticities.csv", index=False)
     # Written only when a scratchpad was actually captured, so a non-reasoning run
     # does not gain two empty files.
-    if "reasoning_chars" in df and (df.reasoning_chars > 0).any():
-        sheet = reasoning_sheet(df)
+    # Diagnostics describe every reply, including the excluded ones.
+    if "reasoning_chars" in raw and (raw.reasoning_chars > 0).any():
+        sheet = reasoning_sheet(raw)
         sheet.to_csv(run_dir / "reasoning.csv", index=False)
-        quality = reasoning_quality(df)
+        quality = reasoning_quality(raw)
         quality.to_csv(run_dir / "reasoning_quality.csv", index=False)
         print(f"\nwrote reasoning.csv ({len(sheet)} scratchpads, "
               f"{sheet.reasoning_chars.sum() / 1e6:.1f}M chars)")
@@ -723,7 +745,7 @@ def main() -> None:
         if quality.truncated.max() > 0.02:
             print("WARNING: scratchpads are hitting model.max_tokens; raise it and "
                   "rerun before reading any elasticity from this run")
-    tests = hypothesis_tests(ok)
+    tests = f"# {excluded}\n\n" + hypothesis_tests(ok)
     (run_dir / "tests.txt").write_text(tests)
     labels = axis_labels(run_dir)
     base = baselines(df)

@@ -184,6 +184,22 @@ def test_previous_week_join_skips_a_missing_week():
     assert pd.isna(out.loc[4, "prev_quantity"])
 
 
+def test_unstated_quantity_drops_its_session_but_only_its_row_single_turn():
+    import pandas as pd
+
+    from demand_sim.analyze import drop_unstated
+
+    df = pd.DataFrame({
+        "session_id": ["mt-a"] * 3 + ["mt-b"] * 3 + ["st-1", "st-2"],
+        "setup": ["multi_turn"] * 6 + ["single_turn"] * 2,
+        "truncated": [False, True, False, False, False, False, True, False],
+        "quantity_from_reasoning": [False] * 7 + [True],
+    })
+    kept, note = drop_unstated(df)
+    assert list(kept.session_id) == ["mt-b"] * 3
+    assert "1 multi-turn sessions" in note
+
+
 def test_reasoning_run_stores_cot_separately(tmp_path):
     run(_cfg(elicit_reasoning=True), tmp_path)
     rows = [json.loads(line) for line in (tmp_path / "responses.jsonl").open()]
