@@ -67,3 +67,25 @@ def clean_axes(ax, grid: str | None = "y") -> None:
     for side in ("left", "bottom"):
         ax.spines[side].set_color(MUTED)
     ax.tick_params(colors=MUTED, labelcolor=INK)
+
+
+# Base font sizes for every figure, per-run and cross-run (used with plt.rc_context).
+FIGURE_RC = {"font.size": 9, "axes.titlesize": 10, "axes.labelsize": 9.5}
+
+
+def label_axes(ax, xlabel: str = "", ylabel: str = "", grid: str | None = "y") -> None:
+    """clean_axes plus dark axis labels."""
+    clean_axes(ax, grid)
+    ax.set_xlabel(xlabel, color=INK)
+    ax.set_ylabel(ylabel, color=INK)
+
+
+def panel_title(ax, text: str) -> None:
+    """A short left-aligned panel title ('low income'); figures carry no suptitle."""
+    ax.set_title(text, loc="left", color=INK, fontsize=10)
+
+
+def elasticity_guides(ax) -> None:
+    """Reference lines for an elasticity axis: 0 (price-insensitive), -1 dashed (constant spending)."""
+    ax.axhline(0, color=MUTED, linewidth=0.9, zorder=1)
+    ax.axhline(-1, color=MUTED, linewidth=0.9, linestyle="--", zorder=1)

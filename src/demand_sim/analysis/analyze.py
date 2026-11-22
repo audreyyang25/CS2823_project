@@ -35,8 +35,9 @@ import statsmodels.formula.api as smf
 from scipy import stats
 
 from ..layout import output
-from .style import (INK, MUTED, PERSONA_COLORS, PERSONAS, SINGLE_TURN_COLOR, TRAJECTORY_COLORS,
-                    TRAJECTORY_LINESTYLES, TRAJECTORY_MARKERS, clean_axes, marks)
+from .style import (FIGURE_RC, MUTED, PERSONA_COLORS, PERSONAS, SINGLE_TURN_COLOR,
+                    TRAJECTORY_COLORS, TRAJECTORY_LINESTYLES, TRAJECTORY_MARKERS,
+                    elasticity_guides, label_axes, marks, panel_title)
 
 
 def load(run_dir: Path) -> pd.DataFrame:
@@ -282,6 +283,11 @@ def in_persona_order(personas) -> list[str]:
     return sorted(personas, key=lambda p: (rank.get(p, len(rank)), p))
 
 
+def condition_label(cond: str) -> str:
+    """'multi_turn/random' -> 'random', 'single_turn' -> 'single-turn'."""
+    return cond.removeprefix("multi_turn/").replace("single_turn", "single-turn")
+
+
 def condition_style(cond: str, one_price: bool = False) -> dict:
     """A condition's line: single-turn gray and hollow, a multi-turn path in its color."""
     if cond == "single_turn":
@@ -293,6 +299,7 @@ def condition_style(cond: str, one_price: bool = False) -> dict:
                 **marks(TRAJECTORY_COLORS.get(traj, MUTED)))
 
 
+@plt.rc_context(FIGURE_RC)
 def plot(summary: pd.DataFrame, path: Path, labels: tuple[str, str] = ("price", "mean quantity"),
          sharey: bool = True, mode: str = "raw",
          base: dict[str, tuple[float, float, float]] | None = None) -> None:
@@ -314,13 +321,13 @@ def plot(summary: pd.DataFrame, path: Path, labels: tuple[str, str] = ("price", 
         personas = [p for p in personas if p in base]
         if not personas:
             return
-    fig, axes = plt.subplots(1, len(personas), figsize=(6 * len(personas), 4.5),
+    fig, axes = plt.subplots(1, len(personas), figsize=(4.6 * len(personas), 3.4),
                              sharey=sharey, squeeze=False)
     for ax, persona in zip(axes[0], personas):
-        title = f"persona: {persona}"
+        title = f"{persona} income"
         if mode != "raw":
             p0, q0, q0_se = base[persona]
-            title += f"  (q0 = {q0:,.0f} ± {q0_se:,.0f} at P = {p0:g})"
+            title += f"   q0 = {q0:,.0f} ± {q0_se:,.0f} at P = {p0:g}"
         for cond, g in summary[summary.persona == persona].groupby("condition"):
             g = g.sort_values("price")
             y, se = g.mean_q, g.sd_q / np.sqrt(g.n)
@@ -328,28 +335,31 @@ def plot(summary: pd.DataFrame, path: Path, labels: tuple[str, str] = ("price", 
                 y = y - q0
             elif mode == "ratio":
                 y, se = y / q0, se / q0
-            ax.errorbar(g.price, y, yerr=se, capsize=3, label=cond,
+            ax.errorbar(g.price, y, yerr=se, capsize=3, label=condition_label(cond),
                         **condition_style(cond, one_price=g.price.nunique() == 1))
         ylabel = labels[1]
         if mode == "demeaned":
-            ax.axhline(0, color="0.4", linewidth=1)
+            ax.axhline(0, color=MUTED, linewidth=0.9)
             ylabel = f"{labels[1]} − q0"
         elif mode == "ratio":
             ax.set_xscale("log")
             ax.set_yscale("log")
+            ax.yaxis.set_major_locator(matplotlib.ticker.LogLocator(subs=(1, 2, 5)))
+            ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+            ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
             px = np.array([summary.price.min(), summary.price.max()], dtype=float)
             for eps, ls in [(0, ":"), (-1, "--")]:
-                ax.plot(px, (px / p0) ** eps, color="0.4", linestyle=ls, linewidth=1,
+                ax.plot(px, (px / p0) ** eps, color=MUTED, linestyle=ls, linewidth=0.9,
                         label=f"ε = {eps} through q0")
             ax.set_xticks(sorted(summary.price.unique()))
             ax.xaxis.set_major_formatter(matplotlib.ticker.ScalarFormatter())
             ax.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
             ylabel = f"{labels[1]} / q0 (log)"
-        ax.set(title=title, xlabel=labels[0], ylabel=ylabel)
-        ax.grid(alpha=0.3)
-    axes[0][-1].legend(fontsize=8)
+        label_axes(ax, labels[0], ylabel)
+        panel_title(ax, title)
+    axes[0][-1].legend(frameon=False, fontsize=8)
     fig.tight_layout()
-    fig.savefig(path, dpi=150)
+    fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -610,115 +620,69 @@ def transition_elasticity(ok: pd.DataFrame) -> tuple[pd.DataFrame, str]:
     return table, "\n".join(out).strip() + "\n"
 
 
-def _style_axis(ax, xlabel: str, ylabel: str) -> None:
-    ax.axhline(0, color=MUTED, linewidth=1, zorder=1)
-    ax.axhline(-1, color=MUTED, linewidth=1, linestyle="--", zorder=1)
-    clean_axes(ax)
-    ax.tick_params(labelsize=10)
-    ax.set_xlabel(xlabel, color=INK, fontsize=11)
-    ax.set_ylabel(ylabel, color=INK, fontsize=11)
-
-
-# The two guide lines are explained in the subtitle rather than labelled in place:
-# the data sits on eps = -1 for most models, so an in-plot label collides with it.
-GUIDES = "Solid line: ε = 0 (price-insensitive). Dashed: ε = −1 (constant spending)."
-
-
-def _titles(fig, title: str, subtitle: str, model: str) -> None:
-    fig.suptitle(f"{title}{f'  ({model})' if model else ''}", x=0.01, ha="left",
-                 color=INK, fontsize=12, fontweight="bold")
-    fig.text(0.01, 0.905, subtitle, fontsize=9, color=MUTED, va="top")
-
-
 def _series(ax, x, y, lo, hi, color, label, marker="o", linestyle="-"):
     ax.fill_between(x, lo, hi, color=color, alpha=0.15, linewidth=0, zorder=2)
-    ax.plot(x, y, linewidth=2, marker=marker, markersize=7, linestyle=linestyle,
+    ax.plot(x, y, linewidth=1.8, marker=marker, markersize=5.5, linestyle=linestyle,
             label=label, zorder=3, **marks(color))
 
 
-def plot_weekly(weekly: pd.DataFrame, path: Path, model: str = "") -> None:
-    """Week on x, eps_t on y, one line per persona with its 95% CI band."""
+def _ylim(table: pd.DataFrame) -> tuple[float, float]:
+    """Room for every CI band, and always for the 0 and -1 guides."""
+    lo, hi = min(table.ci_low.min(), -1.1), max(table.ci_high.max(), 0.1)
+    return lo - 0.1 * (hi - lo), hi + 0.1 * (hi - lo)
+
+
+@plt.rc_context(FIGURE_RC)
+def plot_weekly(weekly: pd.DataFrame, path: Path) -> None:
+    """Week on x, eps_t on y (random path), one line per persona with its 95% CI band."""
     if weekly.empty:
         return
-    fig, ax = plt.subplots(figsize=(7, 4.5))
+    fig, ax = plt.subplots(figsize=(5.2, 3.4))
     personas = in_persona_order(weekly.persona.unique())
-    for i, persona in enumerate(personas):
+    for persona in personas:
         g = weekly[weekly.persona == persona].sort_values("turn")
         _series(ax, g.turn, g.elasticity, g.ci_low, g.ci_high,
                 PERSONA_COLORS.get(persona, MUTED), f"{persona} income")
-    _style_axis(ax, "week of the conversation", "price elasticity ε (week t)")
+    elasticity_guides(ax)
+    label_axes(ax, "week", "price elasticity ε")
     ax.set_xticks(sorted(weekly.turn.unique()))
     ax.set_xlim(weekly.turn.min() - 0.3, weekly.turn.max() + 0.3)
-    lo = min(weekly.ci_low.min(), -1.1)
-    hi = max(weekly.ci_high.max(), 0.1)
-    ax.set_ylim(lo - 0.1 * (hi - lo), hi + 0.1 * (hi - lo))
-    _titles(fig, "How price sensitivity changes week by week",
-            "Random-price chats only, compared across chats at the same week. "
-            "Shaded band: 95% CI.\n" + GUIDES, model)
+    ax.set_ylim(*_ylim(weekly))
     # Legend below the axes: inside, it lands on whichever CI band reaches that corner.
     fig.legend(*ax.get_legend_handles_labels(), loc="lower center", ncol=len(personas),
-               frameon=False, fontsize=9.5)
-    fig.tight_layout(rect=(0, 0.06, 1, 0.84))
-    fig.savefig(path, dpi=200)
+               frameon=False, fontsize=8)
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
-TRAJECTORY_LABELS = {"inflationary": "inflationary (price rises)",
-                     "deflationary": "deflationary (price falls)",
-                     "random": "random (either way)"}
-
-
-def plot_transitions(trans: pd.DataFrame, path: Path, model: str = "") -> None:
+@plt.rc_context(FIGURE_RC)
+def plot_transitions(trans: pd.DataFrame, path: Path) -> None:
     """One panel per persona: step t-1 -> t on x, within-chat eps on y, one line per path."""
     if trans.empty:
         return
     personas = in_persona_order(trans.persona.unique())
-    fig, axes = plt.subplots(1, len(personas), figsize=(6.2 * len(personas), 4.6),
+    fig, axes = plt.subplots(1, len(personas), figsize=(4.6 * len(personas), 3.4),
                              sharey=True, squeeze=False)
-    lo = min(trans.ci_low.min(), -1.1)
-    hi = max(trans.ci_high.max(), 0.1)
-    pad = 0.1 * (hi - lo)
     steps = sorted(trans.turn.unique())
     for ax, persona in zip(axes[0], personas):
-        for i, traj in enumerate(DYNAMIC_TRAJECTORIES):
+        for traj in DYNAMIC_TRAJECTORIES:
             g = trans[(trans.persona == persona) & (trans.trajectory == traj)].sort_values("turn")
             if g.empty:
                 continue
             _series(ax, g.turn, g.elasticity, g.ci_low, g.ci_high, TRAJECTORY_COLORS[traj],
-                    TRAJECTORY_LABELS[traj], marker=TRAJECTORY_MARKERS[traj],
-                    linestyle=TRAJECTORY_LINESTYLES[traj])
-        _style_axis(ax, "week-to-week step", "")
+                    traj, marker=TRAJECTORY_MARKERS[traj], linestyle=TRAJECTORY_LINESTYLES[traj])
+        elasticity_guides(ax)
+        label_axes(ax, "week-to-week step",
+                   "transition elasticity" if ax is axes[0][0] else "")
         ax.set_xticks(steps, [f"{s - 1}→{s}" for s in steps])
-        ax.set_ylim(lo - pad, hi + pad)
-        ax.set_title(f"{persona} income", loc="left", color=INK, fontsize=11)
-    axes[0][0].set_ylabel("within-chat price elasticity ε", color=INK, fontsize=11)
-    _titles(fig, "How purchases respond when the price changes from one week to the next",
-            "Each point: % change in total quantity ÷ % change in price over that step. "
-            "Shaded band: 95% CI.  " + GUIDES, model)
+        ax.set_ylim(*_ylim(trans))
+        panel_title(ax, f"{persona} income")
     handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False,
-               fontsize=9.5)
-    fig.tight_layout(rect=(0, 0.07, 1, 0.87))
-    fig.savefig(path, dpi=200)
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False, fontsize=8)
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
-
-
-def model_name(run_dir: Path) -> str:
-    import yaml
-
-    cfg_path = run_dir / "config.yaml"
-    if not cfg_path.exists():
-        return ""
-    cfg = yaml.safe_load(cfg_path.read_text())
-    model = cfg.get("model") or {}
-    name = str(model.get("name", "")).rsplit("/", 1)[-1]
-    # The treatment arm belongs in the title: the plain and prompted-CoT runs share a
-    # model name, and their plots must not be mistakable for one another.
-    if model.get("reasoning_effort"):
-        name += f", reasoning effort {model['reasoning_effort']}"
-    if cfg.get("elicit_reasoning"):
-        name += ", prompted CoT"
-    return name
 
 
 # Columns of reasoning.csv, in order. The scratchpad text goes last because it is
@@ -825,9 +789,8 @@ def main() -> None:
     trans.to_csv(out("transition_elasticity.csv"), index=False)
     dynamics = weekly_txt + "\n" + trans_txt
     out("elasticity_dynamics.txt").write_text(dynamics)
-    model = model_name(run_dir)
-    plot_weekly(weekly, out("weekly_elasticity.png"), model)
-    plot_transitions(trans, out("transition_elasticity.png"), model)
+    plot_weekly(weekly, out("weekly_elasticity.png"))
+    plot_transitions(trans, out("transition_elasticity.png"))
 
     print("\nConstant-elasticity fits (Poisson GLM):")
     print(el.to_string(index=False, float_format="%.3f"))

@@ -27,14 +27,15 @@ from ..experiment.config import ExperimentConfig
 from ..layout import output
 from .analyze import drop_unstated, excluded_keys, load, poisson_fit
 from .runs import load_runs
-from .style import (ARM_MARKERS, FAMILY_COLORS, GRID, INK, MUTED, OTHER_COLOR, PERSONA_COLORS,
+from .style import (FIGURE_RC, label_axes, panel_title,
+                    ARM_MARKERS, FAMILY_COLORS, GRID, INK, MUTED, OTHER_COLOR, PERSONA_COLORS,
                     REASONING_LINESTYLES, STRATEGY_COLORS, TRAJECTORY_COLORS,
                     TRAJECTORY_LINESTYLES, TRAJECTORY_MARKERS, TRAJECTORIES, clean_axes, marks)
 
 RESULTS = Path(__file__).resolve().parents[3] / "results"
 
 # The two figure families were drawn with different base styles; each keeps its own.
-PAPER_RC = {"font.size": 9, "axes.titlesize": 10, "axes.labelsize": 9.5}
+PAPER_RC = FIGURE_RC
 ROBUSTNESS_RC = {"font.size": 9, "font.family": "sans-serif", "axes.edgecolor": MUTED,
                  "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": INK}
 
@@ -71,16 +72,6 @@ GAP = 0.8  # extra vertical space between the Qwen block and the OpenAI block
 
 
 # ------------------------------------------------------------------ shared helpers
-def style(ax, xlabel="", ylabel="", grid="y"):
-    clean_axes(ax, grid)
-    ax.set_xlabel(xlabel, color=INK)
-    ax.set_ylabel(ylabel, color=INK)
-
-
-def ptitle(ax, text):
-    ax.set_title(text, loc="left", color=INK, fontsize=10)
-
-
 def mean_ci(v):
     v = np.asarray(v, float)
     m, se = v.mean(), v.std(ddof=1) / np.sqrt(len(v))
@@ -142,8 +133,8 @@ def fig_sensitivity_weekly(out: Path):
         ax.axhline(-1, color=MUTED, linewidth=0.9, linestyle="--")
         ax.set_xticks(range(0, 7), ["single\nturn"] + [f"wk {t}" for t in range(1, 7)])
         ax.set_xlim(-0.6, 6.4)
-        style(ax, "", "price elasticity ε" if persona == "low" else "")
-        ptitle(ax, f"{persona} income")
+        label_axes(ax, "", "price elasticity ε" if persona == "low" else "")
+        panel_title(ax, f"{persona} income")
     save(fig, out, "fig_sensitivity_weekly")
 
 
@@ -172,10 +163,10 @@ def fig_path_ratio(out: Path):
             bot.plot(t, m, marker=TMARK[traj], linestyle=TLS[traj], markersize=5.5,
                      linewidth=1.9, label=traj, zorder=3, **marks(TCOL[traj]))
         bot.axhline(1, color=MUTED, linewidth=0.9)
-        style(top, ylabel="price (¢/oz)" if persona == "low" else "")
+        label_axes(top, ylabel="price (¢/oz)" if persona == "low" else "")
         top.set_yticks([3, 6, 10])
-        ptitle(top, f"{persona} income")
-        style(bot, "week", r"$q \,/\, \hat q(P)$  (log)" if persona == "low" else "")
+        panel_title(top, f"{persona} income")
+        label_axes(bot, "week", r"$q \,/\, \hat q(P)$  (log)" if persona == "low" else "")
         logy(bot)
         bot.set_xticks(range(1, 7), [f"wk {t}" for t in range(1, 7)])
         bot.set_xlim(0.7, 6.3)
@@ -210,7 +201,7 @@ def fig_path_premium(out: Path):
     for yb in [ys[k - 1] - 0.5 for k in DIVIDERS]:
         ax.axhline(yb, color=GRID, linewidth=0.8)
     ax.axhspan(ys[0] - 0.5, ys[0] + 0.5, color=GRID, alpha=0.45, zorder=0, linewidth=0)
-    style(ax, "deflationary ÷ inflationary quantity at the same price (log)", "", grid="x")
+    label_axes(ax, "deflationary ÷ inflationary quantity at the same price (log)", "", grid="x")
     ax.legend(frameon=False, fontsize=8, loc="upper right", bbox_to_anchor=(1.0, 0.93))
     save(fig, out, "fig_path_premium")
 
@@ -233,8 +224,8 @@ def fig_persona(out: Path):
         ax.axvline(0, color=MUTED, linewidth=0.9)
         ax.axvline(-1, color=MUTED, linewidth=0.9, linestyle="--")
         ax.set_xlim(-2.6, 0.9)
-        style(ax, "price elasticity ε", "", grid="x")
-        ptitle(ax, ttl)
+        label_axes(ax, "price elasticity ε", "", grid="x")
+        panel_title(ax, ttl)
     axes[0].set_yticks(y, LABELS)
     axes[0].legend(frameon=False, fontsize=8, loc="lower left")
     ax = axes[2]
@@ -249,8 +240,8 @@ def fig_persona(out: Path):
     ax.set_xscale("log")
     ax.xaxis.set_major_formatter(mt.FuncFormatter(lambda v, _: f"{v:,.0f}"))
     ax.set_xlim(10, 3e5)
-    style(ax, "mean quantity at 6¢/oz, constant path (oz, log)", "", grid="x")
-    ptitle(ax, "(c) quantity level; label = high ÷ low")
+    label_axes(ax, "mean quantity at 6¢/oz, constant path (oz, log)", "", grid="x")
+    panel_title(ax, "(c) quantity level; label = high ÷ low")
     for a_ in axes:
         for yb in [y[k - 1] - 0.5 for k in DIVIDERS]:
             a_.axhline(yb, color=GRID, linewidth=0.8)
@@ -274,8 +265,8 @@ def fig_transition(out: Path):
         ax.axhline(-1, color=MUTED, linewidth=0.9, linestyle="--")
         steps = sorted(trans.turn.unique())
         ax.set_xticks(steps, [f"{s - 1}→{s}" for s in steps])
-        style(ax, "week-to-week step", "transition elasticity" if persona == "low" else "")
-        ptitle(ax, f"{persona} income")
+        label_axes(ax, "week-to-week step", "transition elasticity" if persona == "low" else "")
+        panel_title(ax, f"{persona} income")
     axes[1].legend(frameon=False, fontsize=8, loc="lower right")
     save(fig, out, "fig_transition")
 
@@ -321,8 +312,8 @@ def fig_mechanism(out: Path):
     ax.barh(yy, 100 - left, left=left, color=OTHER_COLOR, height=0.62, label="other", zorder=2)
     ax.set_yticks(yy, order)
     ax.set_xlim(0, 100)
-    style(ax, "share of gpt-5-mini replies (%)", "", grid=None)
-    ptitle(ax, "(a) primary strategy, by condition")
+    label_axes(ax, "share of gpt-5-mini replies (%)", "", grid=None)
+    panel_title(ax, "(a) primary strategy, by condition")
     ax.legend(frameon=False, fontsize=7.5, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.18))
 
     ax = axes[1]
@@ -349,8 +340,8 @@ def fig_mechanism(out: Path):
     ax.set_xlim(*lim)
     ax.set_ylim(*lim)
     ax.set_aspect("equal")
-    style(ax, "measured elasticity ε (Poisson GLM)", "stated-target slope − 1", grid="both")
-    ptitle(ax, "(b) elasticity implied by the stated budget")
+    label_axes(ax, "measured elasticity ε (Poisson GLM)", "stated-target slope − 1", grid="both")
+    panel_title(ax, "(b) elasticity implied by the stated budget")
     ax.legend(frameon=False, fontsize=7.5, loc="upper left", bbox_to_anchor=(1.02, 1.0))
     fig.tight_layout(w_pad=2)
     save(fig, out, "fig_mechanism")
