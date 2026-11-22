@@ -4,7 +4,7 @@ Reads each run's `elasticities.csv` (written by `python -m demand_sim.analyze <r
 draws one forest plot per condition x persona, so scale, model family and reasoning mode
 can be compared on one shared x-axis.
 
-    python scripts/plot_robustness.py            # -> results/figures/robustness_elasticity.{pdf,png}
+    python scripts/plot_robustness.py            # -> results/figures/robustness_elasticity.{png,csv}
 """
 from __future__ import annotations
 
@@ -26,9 +26,9 @@ ARMS = [
     ("Qwen3-8B, thinking", "results/pilot-qwen3/Qwen-Qwen3-8B", "native"),
     ("Qwen3-14B, no-think", "results/pilot-qwen3-nothink/Qwen-Qwen3-14B", "none"),
     ("Qwen3-14B, thinking", "results/pilot-qwen3/Qwen-Qwen3-14B", "native"),
-    ("gpt-4o-mini, direct", "results/pilot-huit-paired", "none"),
-    ("gpt-4o-mini, CoT", "results/pilot-huit-paired-cot-4omini", "prompted"),
-    ("gpt-5-mini, effort low", "results/pilot-huit-paired-gpt5mini-low", "native"),
+    ("gpt-4o-mini, direct", "results/pilot-huit/gpt-4o-mini", "none"),
+    ("gpt-4o-mini, CoT", "results/pilot-huit-cot-4omini/gpt-4o-mini", "prompted"),
+    ("gpt-5-mini, effort low", "results/pilot-huit-gpt5mini-low/gpt-5-mini", "native"),
 ]
 
 PANELS = [
@@ -109,8 +109,7 @@ def main() -> None:
     fig.tight_layout(rect=(0, 0.07, 1, 1))
 
     OUT.mkdir(parents=True, exist_ok=True)
-    for ext in ("pdf", "png"):
-        fig.savefig(OUT / f"robustness_elasticity.{ext}", dpi=200, bbox_inches="tight")
+    fig.savefig(OUT / "robustness_elasticity.png", dpi=200, bbox_inches="tight")
 
     # Table view of the same numbers, for the text and for readers who can't use the figure.
     tab = df[df.apply(lambda r: (r.condition, r.persona) in {(c, p) for c, p, _ in PANELS}, axis=1)]
@@ -118,7 +117,7 @@ def main() -> None:
     wide = tab.pivot_table(index=["order", "arm", "mode"], columns=["condition", "persona"],
                            values="cell", aggfunc="first").droplevel("order")
     wide.to_csv(OUT / "robustness_elasticity.csv")
-    print(f"wrote {OUT}/robustness_elasticity.{{pdf,png,csv}}")
+    print(f"wrote {OUT}/robustness_elasticity.{{png,csv}}")
 
 
 # ---------------------------------------------------------------------------------------
@@ -131,9 +130,9 @@ SPEND_GROUPS = [
     ("Qwen3, thinking", [("4B", "results/pilot-qwen3/Qwen-Qwen3-4B"),
                          ("8B", "results/pilot-qwen3/Qwen-Qwen3-8B"),
                          ("14B", "results/pilot-qwen3/Qwen-Qwen3-14B")]),
-    ("OpenAI", [("4o-mini", "results/pilot-huit-paired"),
-                ("4o-mini CoT", "results/pilot-huit-paired-cot-4omini"),
-                ("5-mini", "results/pilot-huit-paired-gpt5mini-low")]),
+    ("OpenAI", [("4o-mini", "results/pilot-huit/gpt-4o-mini"),
+                ("4o-mini CoT", "results/pilot-huit-cot-4omini/gpt-4o-mini"),
+                ("5-mini", "results/pilot-huit-gpt5mini-low/gpt-5-mini")]),
 ]
 SLOTS = ["#2a78d6", "#eb6834", "#1baf7a"]
 MARKERS = ["o", "s", "D"]
@@ -186,8 +185,7 @@ def spend_figure() -> None:
                               xytext=(0, 3), textcoords="offset points", ha="right",
                               va="bottom", fontsize=7.5, color=MUTED)
     fig.tight_layout()
-    for ext in ("pdf", "png"):
-        fig.savefig(OUT / f"spend_vs_price.{ext}", dpi=200, bbox_inches="tight")
+    fig.savefig(OUT / "spend_vs_price.png", dpi=200, bbox_inches="tight")
 
 
 # ---------------------------------------------------------------------------------------
@@ -217,8 +215,7 @@ def weekly_figure(persona: str = "low") -> None:
     axes[0].set_ylabel(f"Elasticity ε (week t)\n{persona} income, random prices")
     axes[0].legend(frameon=False, fontsize=8, loc="lower left")
     fig.tight_layout()
-    for ext in ("pdf", "png"):
-        fig.savefig(OUT / f"weekly_elasticity_thinking.{ext}", dpi=200, bbox_inches="tight")
+    fig.savefig(OUT / "weekly_elasticity_thinking.png", dpi=200, bbox_inches="tight")
 
 
 if __name__ == "__main__":

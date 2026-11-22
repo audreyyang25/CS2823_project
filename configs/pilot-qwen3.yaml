@@ -3,7 +3,7 @@
 # personas, T = 6 weeks, N = 100 trials, 6000 calls per model.
 #
 # WHICH RUN THIS MIRRORS, and why that one. There are two hosted reasoning arms, and
-# this follows pilot_huit_gpt5mini_low.yaml rather than pilot_huit_cot_4omini.yaml:
+# this follows pilot-huit-gpt5mini-low.yaml rather than pilot-huit-cot-4omini.yaml:
 #
 #   gpt5mini_low   elicit_reasoning: false, keep_reasoning_in_history: false
 #                  -> the model reasons unprompted; the prompt is untouched

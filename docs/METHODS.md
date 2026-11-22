@@ -74,10 +74,7 @@ collected data.
 
 **Paired randomness across personas** (`paired_random`, default on). The shuffle key omits
 the persona, so `mt-random-low-k` and `mt-random-high-k` see the *same* price order. This
-removes price-order variation from the persona contrast. Caveat for the paper: the
-pre-2026-11-04 runs (`results/pilot-huit`, the 10-trial Qwen runs) predate this key and are
-unpaired; their random conditions draw different orders, so they are a **separate
-baseline, not a subset**, and must not be compared trial-by-trial to the paired runs.
+removes price-order variation from the persona contrast. Every run reported here is paired.
 
 **Mock backend as test oracle.** A synthetic constant-elasticity consumer (ε = −2 low,
 −0.5 high) that a correct `analyze.py` must recover. Used to validate the pipeline and the
@@ -242,7 +239,7 @@ separate them.
 
 | | gpt-4o-mini (prompted CoT) | gpt-5-mini (reasoning model) |
 |---|---|---|
-| config | `pilot_huit_cot_4omini.yaml` | `pilot_huit_gpt5mini_low.yaml` |
+| config | `pilot-huit-cot-4omini.yaml` | `pilot-huit-gpt5mini-low.yaml` |
 | API | Chat Completions | **Responses** |
 | `elicit_reasoning` | **true** | false |
 | `keep_reasoning_in_history` | **true** | false |

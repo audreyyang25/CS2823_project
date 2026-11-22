@@ -1,5 +1,5 @@
 """Paper figures for the Results section: fig_{sensitivity_weekly, path_ratio,
-path_premium, persona, transition, mechanism}.{png,pdf} and mechanism_points.csv.
+path_premium, persona, transition, mechanism}.png and mechanism_points.csv.
 
     python scripts/make_paper_figures.py            # -> results/figures/paper/
 
@@ -23,7 +23,7 @@ from demand_sim.analyze import drop_unstated
 R = Path(__file__).resolve().parents[1] / "results"
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else R / "figures" / "paper"
 OUT.mkdir(parents=True, exist_ok=True)
-LEAD = R / "pilot-huit-paired-gpt5mini-low"
+LEAD = R / "pilot-huit-gpt5mini-low/gpt-5-mini"
 
 INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 PCOL = {"low": "#2a78d6", "high": "#eb6834"}
@@ -34,9 +34,9 @@ TRAJ = ["inflationary", "deflationary", "random", "constant"]
 
 # (label, run dir, reasoning mode). Lead model first; same arms as robustness_elasticity.
 ARMS = [
-    ("gpt-5-mini (lead)", "pilot-huit-paired-gpt5mini-low", "native"),
-    ("gpt-4o-mini, CoT", "pilot-huit-paired-cot-4omini", "prompted"),
-    ("gpt-4o-mini", "pilot-huit-paired", "none"),
+    ("gpt-5-mini (lead)", "pilot-huit-gpt5mini-low/gpt-5-mini", "native"),
+    ("gpt-4o-mini, CoT", "pilot-huit-cot-4omini/gpt-4o-mini", "prompted"),
+    ("gpt-4o-mini", "pilot-huit/gpt-4o-mini", "none"),
     ("Qwen3-4B, thinking", "pilot-qwen3/Qwen-Qwen3-4B", "native"),
     ("Qwen3-8B, thinking", "pilot-qwen3/Qwen-Qwen3-8B", "native"),
     ("Qwen3-14B, thinking", "pilot-qwen3/Qwen-Qwen3-14B", "native"),
@@ -78,7 +78,6 @@ def logy(ax):
 
 def save(fig, name):
     fig.savefig(OUT / f"{name}.png", dpi=220, bbox_inches="tight")
-    fig.savefig(OUT / f"{name}.pdf", bbox_inches="tight")
     plt.close(fig)
 
 
@@ -276,8 +275,8 @@ axes[1].legend(frameon=False, fontsize=8, loc="lower right")
 save(fig, "fig_transition")
 
 # ---------- Fig 6: mechanism ----------
-JUDGED = [("gpt-5-mini", "pilot-huit-paired-gpt5mini-low", "#2a78d6", "o"),
-          ("gpt-4o-mini, CoT", "pilot-huit-paired-cot-4omini", "#eb6834", "s"),
+JUDGED = [("gpt-5-mini", "pilot-huit-gpt5mini-low/gpt-5-mini", "#2a78d6", "o"),
+          ("gpt-4o-mini, CoT", "pilot-huit-cot-4omini/gpt-4o-mini", "#eb6834", "s"),
           ("Qwen3-4B, thinking", "pilot-qwen3/Qwen-Qwen3-4B", "#1baf7a", "D"),
           ("Qwen3-8B, thinking", "pilot-qwen3/Qwen-Qwen3-8B", "#8a5cc7", "^"),
           ("Qwen3-14B, thinking", "pilot-qwen3/Qwen-Qwen3-14B", "#8a8984", "v")]
@@ -292,7 +291,7 @@ def target_slope(d):
 
 fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.9), gridspec_kw={"width_ratios": [1.15, 1]})
 ax = axes[0]
-j = judged("pilot-huit-paired-gpt5mini-low")
+j = judged("pilot-huit-gpt5mini-low/gpt-5-mini")
 j = j[j.judge_parse_ok == True]
 j["cond"] = np.where(j.setup == "single_turn", "single-turn", j.trajectory)
 order = ["single-turn", "random", "inflationary", "deflationary", "constant"]

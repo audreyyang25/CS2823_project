@@ -620,7 +620,7 @@ def test_qwen3_arm_mirrors_the_hosted_reasoning_run():
     is the one thing every run in the project holds fixed.
     """
     qwen3 = ExperimentConfig.from_yaml("configs/pilot-qwen3.yaml")
-    hosted = ExperimentConfig.from_yaml("configs/pilot_huit_gpt5mini_low.yaml")
+    hosted = ExperimentConfig.from_yaml("configs/pilot-huit-gpt5mini-low.yaml")
     pilot = ExperimentConfig.from_yaml("configs/pilot.yaml")
 
     assert not qwen3.elicit_reasoning and not qwen3.keep_reasoning_in_history

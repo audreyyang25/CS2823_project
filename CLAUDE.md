@@ -50,11 +50,8 @@ full GPU batching. Consequences worth remembering:
   that way: an order-dependent RNG would silently reshuffle trials already collected.
 - **Random trajectories are paired across personas** (`paired_random`, default on): the
   shuffle key omits the persona, so `mt-random-low-k` and `mt-random-high-k` see one order.
-  `results/pilot-qwen-{3b,7b,14b}` (100 trials, 2026-11-04) are paired; `results/pilot-huit`
-  and `results/pilot-qwen-*-10trial` predate the key, so their `config.yaml` lacks it and
-  resuming one keeps it unpaired automatically. The two sets' random conditions draw
-  different price orders: treat the 10-trial runs as a separate baseline, not a subset,
-  and don't compare them to the paired runs trial-by-trial.
+  Every run in `results/` is paired. A saved `config.yaml` without the key predates it,
+  and resuming such a run keeps it unpaired.
 
 **Backends are interchangeable behind `generate(conversations, seeds)`** (`backends.py`):
 `vllm` (offline batch on the local GPU — what runs on C3), `openai` (any compatible endpoint,
@@ -151,8 +148,8 @@ Both default to `None` and are sent to vLLM **only when set**, since vLLM's "dis
 value for `top_k` has been both 0 and -1 across versions; a key absent from an older
 `config.yaml` reads back as `None`, so every pre-2026-11-09 run still resumes unchanged.
 
-`configs/pilot-qwen3.yaml` is that arm, and **it mirrors `pilot_huit_gpt5mini_low.yaml`,
-not `pilot_huit_cot_4omini.yaml`** — Qwen3 reasons unprompted, like gpt-5-mini and unlike
+`configs/pilot-qwen3.yaml` is that arm, and **it mirrors `pilot-huit-gpt5mini-low.yaml`,
+not `pilot-huit-cot-4omini.yaml`** — Qwen3 reasons unprompted, like gpt-5-mini and unlike
 4o-mini, so both reasoning flags are false and the three reasoning runs stay comparable.
 A test asserts that, plus that the grid matches `pilot.yaml`.
 

@@ -1,4 +1,4 @@
-# gpt-4o-mini PROMPTED to reason (elicit_reasoning). Same grid as pilot_huit.yaml; the
+# gpt-4o-mini PROMPTED to reason (elicit_reasoning). Same grid as pilot-huit.yaml; the
 # system prompt asks it to think briefly, then answer on an 'ANSWER: n' line (no example
 # number since 2026-11-05). A separate treatment from Gui & Toubia: the prompt differs.
 # Visible reasoning lands in the `reasoning` column AND stays in the chat history
@@ -6,7 +6,7 @@
 # lines from earlier weeks, copied them and stopped reasoning from week 3 (smoke
 # 2026-11-05: 27/60 replies reasoned vs 60/60 with it on). So multi-turn history here is
 # NOT comparable to the non-reasoning baseline, which only ever saw bare answers.
-# Output: results/pilot-huit-paired-cot-4omini (see results/runs.yaml).
+# Output: results/pilot-huit-cot-4omini/gpt-4o-mini (see results/runs.yaml).
 # Rice pilot on the Harvard HUIT OpenAI gateway: identical experiment to pilot.yaml,
 # only the model block differs. Key comes from OPENAI_API_KEY (also sent as 'api-key').
 # Rice pilot: 2 setups x 4 trajectories x 2 personas, T = 6 weeks, N = 100 trials.

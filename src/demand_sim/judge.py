@@ -25,7 +25,7 @@ the agreement rate. A judge that cannot survive that check should not be believe
 an LLM grading free text is otherwise unfalsifiable.
 
 Usage:
-    python -m demand_sim.judge results/pilot-huit-paired-cot-4omini \\
+    python -m demand_sim.judge results/pilot-huit-cot-4omini/gpt-4o-mini \\
         --model meta-llama/Llama-3.1-8B-Instruct --backend vllm
 
 Judging is resumable: rows already in judgements.jsonl are skipped, and each label is
@@ -46,7 +46,7 @@ from .config import ExperimentConfig, ModelConfig
 from .run import stable_int
 
 # The strategy taxonomy. Derived by reading real scratchpads from
-# results/pilot-huit-paired-cot-4omini, not invented a priori -- every label below was
+# results/pilot-huit-cot-4omini/gpt-4o-mini, not invented a priori -- every label below was
 # observed. `arbitrary` is the residual and is the interesting one: a high rate there
 # means the model is not reasoning toward its number at all, it is just emitting one.
 STRATEGIES = {

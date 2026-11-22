@@ -19,14 +19,16 @@ listed with evidence at the end of `CLAUDE.md`.
 ## Layout
 
 ```
-configs/pilot.yaml        full grid (600 calls); configs/smoke.yaml is an 8-call shakeout
-src/demand_sim/
-  prompts.py              system/user templates, integer parsing
-  trajectories.py         price paths
-  backends.py             vllm (offline GPU) | openai (any compatible API) | mock
-  run.py                  builds sessions, runs turns in lockstep batches, writes JSONL
-  analyze.py              Poisson-GLM elasticities, arc elasticities, hypothesis tests, plots
-run.sh, .c3               C3 batch job entry point / config
+configs/                  one YAML per experiment arm; smoke*.yaml are shakeouts
+src/demand_sim/           the package: config, prompts, trajectories, backends, run,
+                          analyze, judge (runs on C3 and locally)
+scripts/                  cross-run figures, read from finished results
+results/
+  runs.yaml               config, model and C3 job behind each run (checked by a test)
+  <config>/<model>/       one run: replies, analyze.py outputs, judge labels
+  figures/                cross-run figures; figures/paper/ holds the paper's
+docs/                     METHODS.md and per-arm findings
+run.sh, judge.sh, .c3     C3 job entry points and job config
 c3env/                    pyproject.toml + uv.lock for the environment C3 builds
 ```
 
@@ -37,7 +39,7 @@ c3env/                    pyproject.toml + uv.lock for the environment C3 builds
 Both run the same 600-call grid: 6 prices x 2 personas x 10 trials single-turn (120 calls)
 plus 4 trajectories x 2 personas x 10 trials x 6 weeks multi-turn (480 calls).
 
-**A. OpenAI models via the Harvard HUIT gateway (`configs/pilot_huit.yaml`, gpt-4o-mini),
+**A. OpenAI models via the Harvard HUIT gateway (`configs/pilot-huit.yaml`, gpt-4o-mini),
 from the repo root in PowerShell:**
 ```powershell
 pip install -e ".[openai,analysis,dev]"
@@ -47,29 +49,29 @@ Get-Content .env.local | Where-Object { $_ -match '^OPENAI_API_KEY=' } |
   ForEach-Object { $env:OPENAI_API_KEY = ($_ -split '=', 2)[1].Trim() }
 
 # 1. Smoke test first (8 calls): check the replies parse
-python -m demand_sim.run --config configs/smoke_huit.yaml --out results/smoke-huit
+python -m demand_sim.run --config configs/smoke-huit.yaml --out results/smoke-huit
 python -m demand_sim.analyze results/smoke-huit
 
 # 2. Full pilot (600 calls, ~1 min, a few cents)
-python -m demand_sim.run --config configs/pilot_huit.yaml --out results/pilot-huit
+python -m demand_sim.run --config configs/pilot-huit.yaml --out results/pilot-huit
 python -m demand_sim.analyze results/pilot-huit
 ```
 If step 2 is interrupted or ends `INCOMPLETE`, run the same command again; it finishes
-only the missing calls. To try another model, change `model.name` in `pilot_huit.yaml`
+only the missing calls. To try another model, change `model.name` in `pilot-huit.yaml`
 **and** use a new `--out` folder (a folder refuses a changed config).
 
 **A2. Reasoning arms on HUIT** (same grid, paired random, 100 trials). Run the 1-trial smoke
 first: it prints token totals, so you can price the full run (~100x) before paying for it.
 ```powershell
 # gpt-4o-mini PROMPTED to reason (visible reasoning in the `reasoning` column)
-python -m demand_sim.run --config configs/pilot_huit_cot_4omini.yaml --out results/smoke-cot-4omini --n-trials 1
-python -m demand_sim.run --config configs/pilot_huit_cot_4omini.yaml --out results/pilot-huit-paired-cot-4omini --n-trials 100
-python -m demand_sim.analyze results/pilot-huit-paired-cot-4omini
+python -m demand_sim.run --config configs/pilot-huit-cot-4omini.yaml --out results/smoke-cot-4omini --n-trials 1
+python -m demand_sim.run --config configs/pilot-huit-cot-4omini.yaml --out results/pilot-huit-cot-4omini/gpt-4o-mini --n-trials 100
+python -m demand_sim.analyze results/pilot-huit-cot-4omini/gpt-4o-mini
 
 # gpt-5-mini, a reasoning model at effort "low" (summaries in `reasoning_summary`)
-python -m demand_sim.run --config configs/pilot_huit_gpt5mini_low.yaml --out results/smoke-gpt5mini-low --n-trials 1
-python -m demand_sim.run --config configs/pilot_huit_gpt5mini_low.yaml --out results/pilot-huit-paired-gpt5mini-low --n-trials 100
-python -m demand_sim.analyze results/pilot-huit-paired-gpt5mini-low
+python -m demand_sim.run --config configs/pilot-huit-gpt5mini-low.yaml --out results/smoke-gpt5mini-low --n-trials 1
+python -m demand_sim.run --config configs/pilot-huit-gpt5mini-low.yaml --out results/pilot-huit-gpt5mini-low/gpt-5-mini --n-trials 100
+python -m demand_sim.analyze results/pilot-huit-gpt5mini-low/gpt-5-mini
 ```
 
 **B. Qwen2.5-3B-Instruct with vLLM on C3 (`configs/pilot.yaml`):**
@@ -157,7 +159,7 @@ validation): set `model.backend: openai`, `model.base_url`, and `model.api_key_e
   `demand_curves_own_y.png` (each persona's y-axis fitted to its own data); each also comes as
   `_demeaned` (minus q0, the persona's `multi_turn/constant` mean at the reference price) and
   `_ratio` (divided by q0, log-log, with ε = 0 and ε = −1 guides through q0);
-  `first_exposure.txt` (week-1 quantities and elasticity; see `FIRST_EXPOSURE.md`)
+  `first_exposure.txt` (week-1 quantities and elasticity; see `docs/findings/FIRST_EXPOSURE.md`)
 
 ## Design notes
 

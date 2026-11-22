@@ -1,10 +1,10 @@
 # gpt-5-mini, a REASONING model, with the unchanged Gui & Toubia prompt (elicit_reasoning
-# off): only the model differs from pilot_huit.yaml. Runs through the Responses API.
+# off): only the model differs from pilot-huit.yaml. Runs through the Responses API.
 # Its reasoning is hidden; reasoning_summary asks for a readable summary, saved per reply
 # in `reasoning_summary` (never fed back into the chat history).
 # Probe 2026-11-05: effort "minimal" used 0 reasoning tokens (no reasoning at all);
 # "low" used 64-192, ~200 output tokens per call in total.
-# Output: results/pilot-huit-paired-gpt5mini-low (see results/runs.yaml).
+# Output: results/pilot-huit-gpt5mini-low/gpt-5-mini (see results/runs.yaml).
 # Rice pilot on the Harvard HUIT OpenAI gateway: identical experiment to pilot.yaml,
 # only the model block differs. Key comes from OPENAI_API_KEY (also sent as 'api-key').
 # Rice pilot: 2 setups x 4 trajectories x 2 personas, T = 6 weeks, N = 100 trials.

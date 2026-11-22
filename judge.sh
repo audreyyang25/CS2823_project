@@ -21,7 +21,7 @@ cd "$(dirname "$0")"
 # carrying reasoning text), so judge_run would skip every row and label nothing.
 ACTIVE_RUN="pilot-qwen3/Qwen-Qwen3-4B pilot-qwen3/Qwen-Qwen3-8B pilot-qwen3/Qwen-Qwen3-14B"
 #ACTIVE_RUN="pilot-qwen3/Qwen-Qwen3-14B"
-#ACTIVE_RUN="pilot-huit-paired-gpt5mini-low"
+#ACTIVE_RUN="pilot-huit-gpt5mini-low/gpt-5-mini"
 # Ungated mirror: all four shard sizes match meta-llama/Llama-3.1-8B-Instruct exactly,
 # and it needs no HF_TOKEN, so the job cannot fail on a 401 and no secret has to be
 # uploaded to C3. Switch to the gated original only if the paper needs that provenance:

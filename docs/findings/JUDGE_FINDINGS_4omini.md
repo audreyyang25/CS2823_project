@@ -6,14 +6,14 @@ quantities do. `analyze.py` covers the latter.
 
 | | |
 |---|---|
-| Run judged | `results/pilot-huit-paired-cot-4omini` (gpt-4o-mini, 100 trials, `elicit_reasoning: true`, `keep_reasoning_in_history: true`) |
+| Run judged | `results/pilot-huit-cot-4omini/gpt-4o-mini` (gpt-4o-mini, 100 trials, `elicit_reasoning: true`, `keep_reasoning_in_history: true`) |
 | Judge | `NousResearch/Meta-Llama-3.1-8B-Instruct` (ungated mirror; shard sizes match `meta-llama/Llama-3.1-8B-Instruct`) |
 | Rows | **6000 of 6000** (complete) |
 | Jobs | `job_1794011937118_lubt1s` (200-row shakeout) + `job_1794071957358_1yepab` (remaining 5800), nextgen A100-80GB, 5m45s, ~£0.12 |
 | JSON parse rate | **99.8%** (12 unparseable of 5800 new) |
 | Arithmetic verification | **78.4%** (2613/3335 of the rows where the judge named a spend target) |
 
-Reproduce the aggregates with `python -m demand_sim.judge_report results/pilot-huit-paired-cot-4omini`.
+Reproduce the aggregates with `python -m demand_sim.judge_report results/pilot-huit-cot-4omini/gpt-4o-mini`.
 
 ## How to read this
 
