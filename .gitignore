@@ -5,6 +5,7 @@ __pycache__/
 .pytest_cache/
 .env
 .env.local
+.DS_Store
 
 # C3 local checkout sync state: per-machine, never uploaded, must not be committed
 # or copied to another checkout (c3 docs: "Do not edit .c3-runtime-sync-* records

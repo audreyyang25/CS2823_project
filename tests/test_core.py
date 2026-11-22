@@ -718,3 +718,19 @@ def test_a_truncated_turn_keeps_later_prompts_small(tmp_path, monkeypatch):
     transcripts = [json.loads(l) for l in (out / "transcripts.jsonl").open()]
     worst = max(sum(len(m["content"]) for m in t["messages"]) for t in transcripts)
     assert worst < 4000, f"a truncated week leaked into the history: {worst} chars"
+
+
+def test_c3_resume_is_never_committed():
+    """A tracked c3_resume/ makes the next C3 job of that config resume from stale rows."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    import pytest
+
+    root = Path(__file__).resolve().parents[1]
+    if not shutil.which("git") or not (root / ".git").exists():
+        pytest.skip("not a git checkout")
+    tracked = subprocess.run(["git", "ls-files", "c3_resume"], cwd=root,
+                             capture_output=True, text=True, check=True).stdout
+    assert not tracked, f"untrack it: git rm --cached -r c3_resume\n{tracked}"
