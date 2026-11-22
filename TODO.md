@@ -32,3 +32,9 @@ The repo was reorganised on 2026-11-22 (configs, results and the package were re
    repo, so they could not be checked).
 4. **Decide where the raw replies are archived** (e.g. a GitHub release asset or Zenodo),
    so the results can be rebuilt without asking for them.
+5. **Check that every figure you made is in the repo.** Your `plot_robustness.py` figures
+   (`robustness_elasticity`, `spend_vs_price`, `weekly_elasticity_thinking`) now live in
+   `src/demand_sim/analysis/figures.py`, but `spend_vs_price.png` can only be rerun once
+   item 2 is done. If the paper's Robustness section uses any figure that is not in
+   `results/figures/`, add the code that makes it to `figures.py` (one function per
+   figure, colors from `analysis/style.py`) and rerun `python -m demand_sim.analysis.figures`.
