@@ -39,7 +39,7 @@ c3env/                    pyproject.toml + uv.lock for the environment C3 builds
 Both run the same 600-call grid: 6 prices x 2 personas x 10 trials single-turn (120 calls)
 plus 4 trajectories x 2 personas x 10 trials x 6 weeks multi-turn (480 calls).
 
-**A. OpenAI models via the Harvard HUIT gateway (`configs/pilot-huit.yaml`, gpt-4o-mini),
+**A. OpenAI models via the Harvard HUIT gateway (`configs/gpt-4o-mini-direct.yaml`, gpt-4o-mini),
 from the repo root in PowerShell:**
 ```powershell
 pip install -e ".[openai,analysis,dev]"
@@ -49,29 +49,29 @@ Get-Content .env.local | Where-Object { $_ -match '^OPENAI_API_KEY=' } |
   ForEach-Object { $env:OPENAI_API_KEY = ($_ -split '=', 2)[1].Trim() }
 
 # 1. Smoke test first (8 calls): check the replies parse
-python -m demand_sim.run --config configs/smoke-huit.yaml --out results/smoke-huit
-python -m demand_sim.analyze results/smoke-huit
+python -m demand_sim.run --config configs/smoke/gpt-4o-mini-direct.yaml --out results/smoke/gpt-4o-mini-direct
+python -m demand_sim.analyze results/smoke/gpt-4o-mini-direct
 
 # 2. Full pilot (600 calls, ~1 min, a few cents)
-python -m demand_sim.run --config configs/pilot-huit.yaml --out results/pilot-huit
-python -m demand_sim.analyze results/pilot-huit
+python -m demand_sim.run --config configs/gpt-4o-mini-direct.yaml --out results/gpt-4o-mini-direct
+python -m demand_sim.analyze results/gpt-4o-mini-direct
 ```
 If step 2 is interrupted or ends `INCOMPLETE`, run the same command again; it finishes
-only the missing calls. To try another model, change `model.name` in `pilot-huit.yaml`
+only the missing calls. To try another model, change `model.name` in `gpt-4o-mini-direct.yaml`
 **and** use a new `--out` folder (a folder refuses a changed config).
 
 **A2. Reasoning arms on HUIT** (same grid, paired random, 100 trials). Run the 1-trial smoke
 first: it prints token totals, so you can price the full run (~100x) before paying for it.
 ```powershell
 # gpt-4o-mini PROMPTED to reason (visible reasoning in the `reasoning` column)
-python -m demand_sim.run --config configs/pilot-huit-cot-4omini.yaml --out results/smoke-cot-4omini --n-trials 1
-python -m demand_sim.run --config configs/pilot-huit-cot-4omini.yaml --out results/pilot-huit-cot-4omini/gpt-4o-mini --n-trials 100
-python -m demand_sim.analyze results/pilot-huit-cot-4omini/gpt-4o-mini
+python -m demand_sim.run --config configs/gpt-4o-mini-cot.yaml --out results/smoke-cot-4omini --n-trials 1
+python -m demand_sim.run --config configs/gpt-4o-mini-cot.yaml --out results/gpt-4o-mini-cot --n-trials 100
+python -m demand_sim.analyze results/gpt-4o-mini-cot
 
 # gpt-5-mini, a reasoning model at effort "low" (summaries in `reasoning_summary`)
-python -m demand_sim.run --config configs/pilot-huit-gpt5mini-low.yaml --out results/smoke-gpt5mini-low --n-trials 1
-python -m demand_sim.run --config configs/pilot-huit-gpt5mini-low.yaml --out results/pilot-huit-gpt5mini-low/gpt-5-mini --n-trials 100
-python -m demand_sim.analyze results/pilot-huit-gpt5mini-low/gpt-5-mini
+python -m demand_sim.run --config configs/gpt-5-mini-think-low.yaml --out results/smoke-gpt5mini-low --n-trials 1
+python -m demand_sim.run --config configs/gpt-5-mini-think-low.yaml --out results/gpt-5-mini-think-low --n-trials 100
+python -m demand_sim.analyze results/gpt-5-mini-think-low
 ```
 
 **B. Qwen2.5-3B-Instruct with vLLM on C3 (`configs/pilot.yaml`):**
@@ -97,7 +97,7 @@ c3_resume/pilot`, deploy again, pull the new job, and analyse its `artifacts/pil
 ```bash
 pip install -e ".[analysis,dev]"
 pytest
-python -m demand_sim.run --config configs/pilot.yaml --out results/mock --backend mock
+python -m demand_sim.run --config configs/gpt-4o-mini-direct.yaml --out results/mock --backend mock
 python -m demand_sim.analyze results/mock
 ```
 

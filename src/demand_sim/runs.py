@@ -9,18 +9,22 @@ from pathlib import Path
 import yaml
 
 REASONING = ("none", "prompted", "native")
-ROLES = ("lead", "robustness", "control", "pilot")
+ROLES = ("lead", "robustness", "control")
 
 
 @dataclass(frozen=True)
 class Run:
     dir: str
-    config: str
     model: str
     label: str
     reasoning: str
     role: str
     path: Path
+
+    @property
+    def config(self) -> Path:
+        """The config that produced this run: configs/ shares the run's name."""
+        return self.path.parents[1] / "configs" / f"{self.dir}.yaml"
 
     @property
     def is_qwen(self) -> bool:
@@ -36,11 +40,6 @@ class Run:
 def load_runs(results: Path) -> list[Run]:
     """Every run in `results`/runs.yaml, in file order."""
     entries = yaml.safe_load((results / "runs.yaml").read_text())["runs"]
-    return [Run(dir=e["dir"], config=e["config"], model=e["model"], label=e["label"],
-                reasoning=e["reasoning"], role=e["role"], path=results / e["dir"])
+    return [Run(dir=e["dir"], model=e["model"], label=e["label"], reasoning=e["reasoning"],
+                role=e["role"], path=results / e["dir"])
             for e in entries]
-
-
-def compared_runs(results: Path) -> list[Run]:
-    """The model arms the paper compares: everything but the early pilot."""
-    return [r for r in load_runs(results) if r.role != "pilot"]

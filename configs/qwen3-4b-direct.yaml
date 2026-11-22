@@ -1,0 +1,48 @@
+# Qwen3-4B with thinking switched off in the chat template: the control for
+# qwen3-4b-think, identical except enable_thinking (checked by a test).
+name: qwen3-4b-direct
+product: rice
+category: dry pantry staples
+
+units:
+  quantity_unit: ounces
+  quantity_aliases: [ounces, ounce, oz]
+  quantity_examples: "0, 8, 16"   # unused by every prompt; kept so saved runs still match
+  price_phrase: cents per ounce
+  price_aliases: [cents, cent]
+  convert_to_quantity: {pounds: 16.0, pound: 16.0, lbs: 16.0, lb: 16.0}  # flagged unit_mismatch
+
+personas:
+  low:
+    description: "low income, must be careful with discretionary spending"
+    annual_income: 12000      # $69/week for groceries
+    budget_fraction: 0.30
+    budget_period: week       # must match the weekly turns
+  high:
+    description: "high income, discretionary spending poses minimal constraint"
+    annual_income: 200000     # $462/week for groceries
+    budget_fraction: 0.12     # Engel's law: a smaller food share at high income
+    budget_period: week
+
+prices: [3, 4, 5, 6, 8, 10]   # cents/oz around a ~6c shelf price, roughly log-spaced
+constant_price: 6
+trajectories: [constant, inflationary, deflationary, random]
+setups: [single_turn, multi_turn]
+n_trials: 100
+seed: 0
+
+elicit_reasoning: false
+keep_reasoning_in_history: false
+
+model:
+  backend: vllm
+  name: Qwen/Qwen3-4B
+  temperature: 0.6          # Qwen3's thinking-mode sampling (configs/README.md)
+  top_p: 0.95
+  top_k: 20
+  min_p: 0.0
+  max_tokens: 3072          # held equal to the thinking arm's
+  vllm_kwargs:
+    max_model_len: 5120     # week-6 history (~370 tokens) + max_tokens, with margin
+    gpu_memory_utilization: 0.93
+  chat_template_kwargs: {enable_thinking: false}

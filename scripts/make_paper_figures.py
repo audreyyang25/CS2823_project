@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from demand_sim.analyze import drop_unstated, load, poisson_fit
-from demand_sim.runs import compared_runs
+from demand_sim.runs import load_runs
 from demand_sim.style import GRID, INK, MUTED, PERSONA_COLORS, SERIES_COLORS, clean_axes
 
 R = Path(__file__).resolve().parents[1] / "results"
@@ -34,7 +34,7 @@ TRAJ = ["inflationary", "deflationary", "random", "constant"]
 
 # Every arm the paper compares, in results/runs.yaml order. Rows are divided between
 # the OpenAI models, the Qwen3 thinking arms and their no-thinking controls.
-ARMS = compared_runs(R)
+ARMS = load_runs(R)
 LABELS = [f"{r.label} (lead)" if r.role == "lead" else r.label for r in ARMS]
 LEAD_RUN = next(r for r in ARMS if r.role == "lead")
 LEAD = LEAD_RUN.path

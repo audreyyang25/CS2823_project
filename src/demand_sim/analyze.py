@@ -1,7 +1,7 @@
 """Fit demand curves and price elasticities from a run's replies (see `load`).
 
 Usage:
-    python -m demand_sim.analyze results/pilot
+    python -m demand_sim.analyze results/qwen3-8b-think
 
 Writes summary.csv, elasticities.csv, arc_elasticities.csv, tests.txt,
 first_exposure.txt and the demand_curves*.png family (raw, _demeaned and _ratio,

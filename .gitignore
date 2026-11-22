@@ -1,4 +1,4 @@
-results/smoke-*/
+results/smoke/
 .venv/
 __pycache__/
 *.egg-info/

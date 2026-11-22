@@ -15,7 +15,7 @@ import pandas as pd
 from matplotlib.lines import Line2D
 
 from demand_sim.analyze import drop_unstated, load
-from demand_sim.runs import compared_runs
+from demand_sim.runs import load_runs
 from demand_sim.style import GRID, INK, MUTED, SERIES_COLORS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,7 +31,7 @@ def _row_order(run):
     return not run.is_qwen, size, REASONING_ORDER[run.reasoning]
 
 
-ARMS = sorted(compared_runs(ROOT / "results"), key=_row_order)  # top to bottom
+ARMS = sorted(load_runs(ROOT / "results"), key=_row_order)  # top to bottom
 
 PANELS = [
     ("multi_turn/random", "low", "Multi-turn, random prices\nlow income"),
@@ -126,7 +126,7 @@ def main() -> None:
 # ---------------------------------------------------------------------------------------
 def _spend_groups():
     """(panel title, [(legend label, run)]) for the three columns of the figure."""
-    qwen = [r for r in compared_runs(ROOT / "results") if r.is_qwen]
+    qwen = [r for r in load_runs(ROOT / "results") if r.is_qwen]
     openai = sorted((r for r in ARMS if not r.is_qwen), key=_row_order)
     return [("Qwen3, no thinking", [(r.size, r) for r in qwen if r.role == "control"]),
             ("Qwen3, thinking", [(r.size, r) for r in qwen if r.role != "control"]),

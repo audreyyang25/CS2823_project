@@ -11,14 +11,14 @@ most weight. A result that holds across both is no longer a quirk of one model.
 
 | | |
 |---|---|
-| Run judged | `results/pilot-huit-gpt5mini-low/gpt-5-mini` (gpt-5-mini, 100 trials, `reasoning_effort: low`, `reasoning_summary: auto`) |
+| Run judged | `results/gpt-5-mini-think-low` (gpt-5-mini, 100 trials, `reasoning_effort: low`, `reasoning_summary: auto`) |
 | Judge | `NousResearch/Meta-Llama-3.1-8B-Instruct` (ungated mirror; shard sizes match `meta-llama/Llama-3.1-8B-Instruct`) |
 | Rows | **5013 of 6000** judged — see the denominator warning below |
 | Job | `job_1794238207968_k3j77s`, nextgen L40, 8m24s, ~£0.13 |
 | JSON parse rate | **99.8%** (10 unparseable of 5013) |
 | Arithmetic verification | **85.5%** (3628 rows carried a spend target; 85.5% of those reconcile) |
 
-Reproduce the aggregates with `python -m demand_sim.judge_report results/pilot-huit-gpt5mini-low/gpt-5-mini`.
+Reproduce the aggregates with `python -m demand_sim.judge_report results/gpt-5-mini-think-low`.
 
 ## How to read this
 
@@ -365,5 +365,5 @@ runs still land on the same elasticity by the same route.
   and might not reason this way.
 - **Asking for reasoning may change the decision.** Neither this run nor the 4o-mini one is a
   measurement of the silent Qwen2.5 runs; both are hypotheses about them. The Qwen3 arm
-  (`configs/pilot-qwen3.yaml`) is the test, and its no-thinking control is what would separate
+  (`configs/qwen3-*-think.yaml`) is the test, and its no-thinking control is what would separate
   "reasoning changed the answer" from "this is a different model".

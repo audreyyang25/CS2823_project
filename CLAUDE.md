@@ -19,7 +19,7 @@ detail, and flag such changes rather than making them silently.
 pip install -e ".[analysis,dev]"      # local work needs the analysis + dev extras only
 
 # End-to-end locally with no GPU, using the synthetic consumer:
-python -m demand_sim.run --config configs/pilot.yaml --out results/mock --backend mock
+python -m demand_sim.run --config configs/gpt-4o-mini-direct.yaml --out results/mock --backend mock
 python -m demand_sim.analyze results/mock
 
 # Real inference: a C3 batch job (see the `c3` skill)
@@ -148,19 +148,19 @@ Both default to `None` and are sent to vLLM **only when set**, since vLLM's "dis
 value for `top_k` has been both 0 and -1 across versions; a key absent from an older
 `config.yaml` reads back as `None`, so every pre-2026-11-09 run still resumes unchanged.
 
-`configs/pilot-qwen3.yaml` is that arm, and **it mirrors `pilot-huit-gpt5mini-low.yaml`,
-not `pilot-huit-cot-4omini.yaml`** — Qwen3 reasons unprompted, like gpt-5-mini and unlike
+`configs/qwen3-*-think.yaml` is that arm, and **it mirrors `gpt-5-mini-think-low.yaml`,
+not `gpt-4o-mini-cot.yaml`** — Qwen3 reasons unprompted, like gpt-5-mini and unlike
 4o-mini, so both reasoning flags are false and the three reasoning runs stay comparable.
-A test asserts that, plus that the grid matches `pilot.yaml`.
+A test asserts that, plus that every arm runs the same grid.
 
-**`configs/pilot-qwen3-nothink.yaml` is its control, and the pair is the only
+**`configs/qwen3-*-direct.yaml` is its control, and the pair is the only
 attributable comparison here.** Against the Qwen2.5 pilot the thinking arm moves three
 things at once — weights (different pre- *and* post-training), `max_tokens` 16 → 2048, and
 sampling 1.0 → Qwen3's thinking recipe — so a shift in elasticity cannot be assigned to any
 one of them; the token budget alone is suspect, since this project has already seen what a
 reply has room to say change what it says. The pair holds all three fixed and toggles only
-the chat template. A test asserts the two *loaded* configs differ in exactly
-`{name, enable_thinking}` (their file headers differ by design, so don't diff the files).
+the chat template. A test asserts the two *loaded* configs differ in exactly `enable_thinking`
+(`name` is a label, so it is a plumbing key).
 Both arms keep the thinking-mode sampling rather than switching the control to Qwen's
 non-thinking recipe, so sampling is not a second variable inside the clean contrast — at
 the cost of the control not being a fair standalone Qwen3 benchmark. What the pair does
@@ -217,12 +217,12 @@ paid probes and are not in C3's docs: never "simplify" any of it without re-prob
 
 ## Status
 
-The full 100-trial pilot is **done**: job `job_1793815072136_xewsay` (2026-11-04) ran the
-3B/7B/14B ladder on one L40, 6000 calls each, parse rates 99.9/99.9/100%, 7m47s of billed
-time for £0.12. `configs/smoke.yaml` is its shakeout.
+The first pilot, Qwen2.5-3B/7B/14B-Instruct without reasoning (job
+`job_1793815072136_xewsay`, 2026-11-04), was superseded by the Qwen3 arms and deleted from
+`results/`; it is in git history before the commit that removed `configs/pilot.yaml`.
 
 The **Qwen3 reasoning arm is built but not yet run** (2026-11-09). `run.sh` now points at
-`configs/smoke-qwen3.yaml` and the Qwen3 ladder, and `.c3` at `l40` with an 08:00:00 limit.
+`configs/smoke/qwen3-*-think.yaml` and the Qwen3 ladder, and `.c3` at `l40` with an 08:00:00 limit.
 **nextgen capacity moves in both directions and is the first thing to check on a deploy
 failure, not the last**: l40 returned `503 PROVIDER_UNAVAILABLE` on 2026-11-07 while a100
 was fine, then a100 returned `GPU_OUT_OF_STOCK` on 2026-11-09 while l40 was back to HIGH.

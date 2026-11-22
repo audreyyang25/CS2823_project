@@ -1,0 +1,47 @@
+# gpt-5-mini, a reasoning model, at effort "low" (the lowest that reasons). Its
+# reasoning is hidden; a readable summary is saved per reply.
+name: gpt-5-mini-think-low
+product: rice
+category: dry pantry staples
+
+units:
+  quantity_unit: ounces
+  quantity_aliases: [ounces, ounce, oz]
+  quantity_examples: "0, 8, 16"   # unused by every prompt; kept so saved runs still match
+  price_phrase: cents per ounce
+  price_aliases: [cents, cent]
+  convert_to_quantity: {pounds: 16.0, pound: 16.0, lbs: 16.0, lb: 16.0}  # flagged unit_mismatch
+
+personas:
+  low:
+    description: "low income, must be careful with discretionary spending"
+    annual_income: 12000      # $69/week for groceries
+    budget_fraction: 0.30
+    budget_period: week       # must match the weekly turns
+  high:
+    description: "high income, discretionary spending poses minimal constraint"
+    annual_income: 200000     # $462/week for groceries
+    budget_fraction: 0.12     # Engel's law: a smaller food share at high income
+    budget_period: week
+
+prices: [3, 4, 5, 6, 8, 10]   # cents/oz around a ~6c shelf price, roughly log-spaced
+constant_price: 6
+trajectories: [constant, inflationary, deflationary, random]
+setups: [single_turn, multi_turn]
+n_trials: 100
+seed: 0
+
+elicit_reasoning: false
+keep_reasoning_in_history: false
+
+model:
+  backend: openai
+  name: gpt-5-mini
+  base_url: https://go.apis.huit.harvard.edu/ais-openai-direct-comdev/v2/  # Harvard HUIT
+  api_key_header: api-key
+  temperature: 1.0          # not sent: reasoning models fix their own sampling
+  top_p: 1.0
+  max_tokens: 1000          # includes hidden reasoning; ~200 is typical at "low"
+  max_concurrency: 16
+  reasoning_effort: low
+  reasoning_summary: auto

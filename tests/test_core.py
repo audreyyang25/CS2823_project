@@ -611,58 +611,65 @@ def test_config_saved_before_truncation_keys_still_resumes(tmp_path):
     assert run(_cfg(n_trials=4), old) == 0
 
 
-def test_qwen3_arm_mirrors_the_hosted_reasoning_run():
-    """Qwen3 is a model that reasons unprompted, so it follows gpt5mini_low's flags.
-
-    The grid and both reasoning flags must match the hosted arm, or the three
-    reasoning runs stop being comparable and the arm answers a different question
-    than it claims to. elicit_reasoning in particular would swap the PROMPT, which
-    is the one thing every run in the project holds fixed.
-    """
-    qwen3 = ExperimentConfig.from_yaml("configs/pilot-qwen3.yaml")
-    hosted = ExperimentConfig.from_yaml("configs/pilot-huit-gpt5mini-low.yaml")
-    pilot = ExperimentConfig.from_yaml("configs/pilot.yaml")
-
-    assert not qwen3.elicit_reasoning and not qwen3.keep_reasoning_in_history
-    assert (qwen3.elicit_reasoning, qwen3.keep_reasoning_in_history) == (
-        hosted.elicit_reasoning, hosted.keep_reasoning_in_history)
-    for field in ("prices", "constant_price", "trajectories", "setups", "units",
-                  "personas", "seed", "paired_random"):
-        assert getattr(qwen3, field) == getattr(pilot, field), field
-    # Thinking on, and room to do it: max_tokens 16 would truncate every scratchpad.
-    assert qwen3.model.chat_template_kwargs == {"enable_thinking": True}
-    assert qwen3.model.max_tokens >= 1024
+QWEN3_SIZES = ("4b", "8b", "14b")
 
 
-def test_qwen3_pair_differs_only_by_the_thinking_switch():
-    """The control arm is what makes the thinking arm attributable.
+def _config(name: str) -> ExperimentConfig:
+    return ExperimentConfig.from_yaml(f"configs/{name}.yaml")
 
-    Against the Qwen2.5 pilot the thinking arm moves weights, max_tokens AND
-    sampling at once. Holding all three fixed and toggling only the chat template
-    is the whole point of the pair, so anything else drifting between the two
-    configs silently turns it back into an unattributable comparison. The files'
-    headers differ by design, so this compares the LOADED configs.
-    """
+
+def _differing_keys(a: ExperimentConfig, b: ExperimentConfig) -> set[str]:
     from demand_sim.run import config_differences
-    think = ExperimentConfig.from_yaml("configs/pilot-qwen3.yaml")
-    nothink = ExperimentConfig.from_yaml("configs/pilot-qwen3-nothink.yaml")
+    return {d.split(":")[0] for d in config_differences(dataclasses.asdict(a),
+                                                        dataclasses.asdict(b))}
 
-    diffs = {d.split(":")[0] for d in config_differences(dataclasses.asdict(think),
-                                                         dataclasses.asdict(nothink))}
-    assert diffs == {"name", "model.chat_template_kwargs.enable_thinking"}
-    assert nothink.model.chat_template_kwargs == {"enable_thinking": False}
+
+def test_every_arm_runs_the_same_grid():
+    """Arms differ in the model and how it reasons, never in the experiment itself."""
+    from pathlib import Path
+
+    lead = _config("gpt-5-mini-think-low")
+    for path in Path("configs").glob("*.yaml"):
+        cfg = ExperimentConfig.from_yaml(path)
+        for field in ("prices", "constant_price", "trajectories", "setups", "units",
+                      "personas", "n_trials", "seed", "paired_random"):
+            assert getattr(cfg, field) == getattr(lead, field), (path.name, field)
+
+
+def test_qwen3_thinking_arm_mirrors_the_hosted_reasoning_run():
+    """Qwen3 reasons unprompted like gpt-5-mini, so the prompt and history stay untouched;
+    elicit_reasoning would swap the prompt, the one thing every arm holds fixed."""
+    hosted = _config("gpt-5-mini-think-low")
+    for size in QWEN3_SIZES:
+        think = _config(f"qwen3-{size}-think")
+        assert (think.elicit_reasoning, think.keep_reasoning_in_history) == (
+            hosted.elicit_reasoning, hosted.keep_reasoning_in_history) == (False, False)
+        assert think.model.chat_template_kwargs == {"enable_thinking": True}
+        assert think.model.max_tokens >= 1024  # 16 would cut off every scratchpad
+
+
+def test_qwen3_configs_differ_only_where_they_should():
+    """Sizes differ only in weights; each control only in the thinking switch, which is
+    what makes the thinking-vs-direct comparison a one-variable contrast."""
+    base = _config("qwen3-4b-think")
+    for size in QWEN3_SIZES:
+        think, direct = _config(f"qwen3-{size}-think"), _config(f"qwen3-{size}-direct")
+        assert _differing_keys(base, think) <= {"model.name"}
+        assert _differing_keys(think, direct) == {"model.chat_template_kwargs.enable_thinking"}
+        assert direct.model.chat_template_kwargs == {"enable_thinking": False}
 
 
 def test_qwen3_smoke_measures_length_without_truncating():
-    """The shakeout's cap must exceed the full run's, or it measures its own ceiling."""
-    smoke = ExperimentConfig.from_yaml("configs/smoke-qwen3.yaml")
-    think = ExperimentConfig.from_yaml("configs/pilot-qwen3.yaml")
-    assert smoke.model.max_tokens > think.model.max_tokens
-    for field in ("temperature", "top_p", "top_k", "min_p"):
-        assert getattr(smoke.model, field) == getattr(think.model, field)
-    assert smoke.model.chat_template_kwargs == {"enable_thinking": True}
-    # Enough turns for a per-turn collapse in reasoning to be visible at all.
-    assert smoke.T >= 5 and not smoke.keep_reasoning_in_history
+    """A shakeout's cap must exceed the full run's, or it measures its own ceiling."""
+    for size in QWEN3_SIZES:
+        smoke, think = _config(f"smoke/qwen3-{size}-think"), _config(f"qwen3-{size}-think")
+        assert smoke.model.name == think.model.name
+        assert smoke.model.max_tokens > think.model.max_tokens
+        for field in ("temperature", "top_p", "top_k", "min_p"):
+            assert getattr(smoke.model, field) == getattr(think.model, field)
+        assert smoke.model.chat_template_kwargs == {"enable_thinking": True}
+        # Enough turns for a per-turn collapse in reasoning to be visible at all.
+        assert smoke.T >= 5 and not smoke.keep_reasoning_in_history
 
 
 def test_truncated_scratchpad_does_not_enter_the_history():
@@ -753,7 +760,8 @@ def test_c3_resume_is_never_committed():
 
 
 def test_every_run_matches_its_manifest_config():
-    """results/runs.yaml names the config behind each run; the run's saved config must agree."""
+    """Each run in results/runs.yaml was made by configs/<its name>.yaml, and the config
+    it saved must agree with that file; every config has a run."""
     from pathlib import Path
 
     import yaml
@@ -761,17 +769,17 @@ def test_every_run_matches_its_manifest_config():
     from demand_sim.run import config_differences
     from demand_sim.runs import REASONING, ROLES, load_runs
 
-    results = Path(__file__).resolve().parents[1] / "results"
-    runs = load_runs(results)
+    root = Path(__file__).resolve().parents[1]
+    runs = load_runs(root / "results")
     listed = {r.dir for r in runs}
-    on_disk = {p.parent.relative_to(results).as_posix() for p in results.rglob("config.yaml")}
-    assert on_disk == listed, f"unlisted: {on_disk - listed}, missing: {listed - on_disk}"
+    saved_runs = {p.parent.name for p in (root / "results").glob("*/config.yaml")}
+    configs = {p.stem for p in (root / "configs").glob("*.yaml")}
+    assert saved_runs == listed == configs, (saved_runs, listed, configs)
 
     for r in runs:
         assert r.reasoning in REASONING and r.role in ROLES, r.dir
         saved = yaml.safe_load((r.path / "config.yaml").read_text())
-        cfg = ExperimentConfig.from_yaml(results.parent / r.config)
-        cfg.model.name = r.model  # run.sh passes --model per size
+        cfg = ExperimentConfig.from_yaml(r.config)
         assert not config_differences(saved, dataclasses.asdict(cfg)), r.dir
         assert saved["model"]["name"] == r.model, r.dir
-        assert saved["n_trials"] == cfg.n_trials, f"{r.config} should say n_trials: {saved['n_trials']}"
+        assert saved["n_trials"] == cfg.n_trials, r.dir

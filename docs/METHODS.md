@@ -239,7 +239,7 @@ separate them.
 
 | | gpt-4o-mini (prompted CoT) | gpt-5-mini (reasoning model) |
 |---|---|---|
-| config | `pilot-huit-cot-4omini.yaml` | `pilot-huit-gpt5mini-low.yaml` |
+| config | `gpt-4o-mini-cot.yaml` | `gpt-5-mini-think-low.yaml` |
 | API | Chat Completions | **Responses** |
 | `elicit_reasoning` | **true** | false |
 | `keep_reasoning_in_history` | **true** | false |

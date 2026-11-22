@@ -25,7 +25,7 @@ the agreement rate. A judge that cannot survive that check should not be believe
 an LLM grading free text is otherwise unfalsifiable.
 
 Usage:
-    python -m demand_sim.judge results/pilot-huit-cot-4omini/gpt-4o-mini \\
+    python -m demand_sim.judge results/gpt-4o-mini-cot \\
         --model meta-llama/Llama-3.1-8B-Instruct --backend vllm
 
 Judging is resumable: rows already in judgements.jsonl are skipped, and each label is
@@ -46,7 +46,7 @@ from .config import ExperimentConfig, ModelConfig
 from .run import stable_int
 
 # The strategy taxonomy. Derived by reading real scratchpads from
-# results/pilot-huit-cot-4omini/gpt-4o-mini, not invented a priori -- every label below was
+# results/gpt-4o-mini-cot, not invented a priori -- every label below was
 # observed. `arbitrary` is the residual and is the interesting one: a high rate there
 # means the model is not reasoning toward its number at all, it is just emitting one.
 STRATEGIES = {
@@ -430,7 +430,7 @@ def main() -> None:
         #
         # max_model_len is 8192, not 4096, because the judged text is now sometimes a
         # raw scratchpad rather than a reasoning-model summary. Tokenised with Llama
-        # 3.1's own tokenizer, the longest of the 18000 pilot-qwen3 judge prompts is
+        # 3.1's own tokenizer, the longest of the 18000 qwen3-*-think judge prompts is
         # 3549 tokens (medians 1088/1689/1426 for 4B/8B/14B) -- it FITS under 4096 with
         # the 400-token output cap, but by 147 tokens, and **vLLM rejects an over-long
         # prompt for the whole batch**, so that thin a margin risks losing hundreds of

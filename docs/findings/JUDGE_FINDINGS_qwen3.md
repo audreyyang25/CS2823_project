@@ -1,6 +1,6 @@
 # Judge findings: the Qwen3 thinking arm
 
-LLM-as-judge over the chain of thought of `configs/pilot-qwen3.yaml` — the native
+LLM-as-judge over the chain of thought of `configs/qwen3-*-think.yaml` — the native
 `<think>` reasoning arm — at all three model sizes. This is the companion to
 `JUDGE_FINDINGS_4omini.md` (prompted scratchpads) and `JUDGE_FINDINGS_gpt5mini.md`
 (hidden reasoning, read via summaries). It is the first of the three where the judge
@@ -12,7 +12,7 @@ carry the most weight.
 
 | | |
 |---|---|
-| runs judged | `results/pilot-qwen3/Qwen-Qwen3-{4B,8B,14B}`, 6000 replies each |
+| runs judged | `results/qwen3-{4b,8b,14b}-think`, 6000 replies each |
 | experiment jobs | `job_1794271452660_yo79g3` (4B), `job_1794271956217_rmwqjj` (8B), `job_1794276642481_29h98g` (14B) |
 | judge | `NousResearch/Meta-Llama-3.1-8B-Instruct`, greedy (temperature 0), `max_model_len` 8192 |
 | judge jobs | `job_1794319890788_1meoxe` (4B, 8B), `job_1794325159998_g537p5` (14B), `job_1794327043214_ijuu2d` (re-judge of 245 unparsed rows at `--max-tokens 900`) |
@@ -166,7 +166,7 @@ discrete units changes behaviour.
   1/16, 28/146, 11/83. On these inputs the 8B judge keeps generating until whatever
   budget it is given, so the remedy is a prompt or a repair pass, not more tokens. Not
   pursued for ~1% of rows; `ACTIVE_MAX_TOKENS` stays at 900.
-- **The no-thinking control cannot be judged at all.** `pilot-qwen3-nothink` has no chain
+- **The no-thinking control cannot be judged at all.** `qwen3-*-direct` has no chain
   of thought by construction (`enable_thinking: false` pre-closes `<think>`; the run
   logged 0/6000 replies carrying reasoning text, which is the confirmation that the
   switch took effect). The thinking vs no-thinking contrast must come from `analyze.py`

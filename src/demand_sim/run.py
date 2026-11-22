@@ -1,7 +1,7 @@
 """Run the purchase-quantity experiment grid.
 
 Usage:
-    python -m demand_sim.run --config configs/pilot.yaml --out results/pilot
+    python -m demand_sim.run --config configs/qwen3-8b-think.yaml --out results/qwen3-8b-think
 
 Re-running the same command into the same --out directory RESUMES it: every reply is
 saved the moment it arrives, and only the calls not yet in responses.jsonl are made.
@@ -37,7 +37,7 @@ from .trajectories import make_trajectory
 # Config keys that may differ between the original run and a resume/extension
 # without changing the experiment. Everything else must match exactly, so that
 # rows from two invocations can never silently mix two different experiments.
-PLUMBING_KEYS = {"n_trials", "model.max_concurrency", "model.max_retries", "model.timeout"}
+PLUMBING_KEYS = {"name", "n_trials", "model.max_concurrency", "model.max_retries", "model.timeout"}
 
 
 @dataclass

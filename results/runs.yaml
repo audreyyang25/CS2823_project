@@ -1,17 +1,15 @@
-# Every run under results/: the config that produced it, the model, and what it is for.
-# tests/test_core.py checks each entry against the run's own saved config.yaml, so this
-# file cannot drift from the data.
+# Every run under results/: the model, how it reasons, and what it is for. Each was
+# produced by configs/<dir>.yaml; tests/test_core.py checks the run's saved config.yaml
+# against it, so this file cannot drift from the data.
 #
 # Order is the order the paper's figures list the arms; label is how they name them.
 #
 # reasoning: none | prompted (elicit_reasoning) | native (reasoning model or <think>)
 # role:      lead | robustness | control (no-thinking twin of a thinking arm)
-#            | pilot (first Qwen2.5 ladder; not in the paper's figures)
 # job:       C3 job id(s); null for runs made against the OpenAI API from a laptop
 
 runs:
-  - dir: pilot-huit-gpt5mini-low/gpt-5-mini
-    config: configs/pilot-huit-gpt5mini-low.yaml
+  - dir: gpt-5-mini-think-low
     model: gpt-5-mini
     label: "gpt-5-mini"
     reasoning: native
@@ -19,8 +17,7 @@ runs:
     job: null
     date: 2026-11-06
 
-  - dir: pilot-huit-cot-4omini/gpt-4o-mini
-    config: configs/pilot-huit-cot-4omini.yaml
+  - dir: gpt-4o-mini-cot
     model: gpt-4o-mini
     label: "gpt-4o-mini, CoT"
     reasoning: prompted
@@ -28,8 +25,7 @@ runs:
     job: null
     date: 2026-11-06
 
-  - dir: pilot-huit/gpt-4o-mini
-    config: configs/pilot-huit.yaml
+  - dir: gpt-4o-mini-direct
     model: gpt-4o-mini
     label: "gpt-4o-mini"
     reasoning: none
@@ -37,8 +33,7 @@ runs:
     job: null
     date: 2026-11-06
 
-  - dir: pilot-qwen3/Qwen-Qwen3-4B
-    config: configs/pilot-qwen3.yaml
+  - dir: qwen3-4b-think
     model: Qwen/Qwen3-4B
     label: "Qwen3-4B, thinking"
     reasoning: native
@@ -46,8 +41,7 @@ runs:
     job: [job_1794239769015_2dtu5h, job_1794271452660_yo79g3]  # failed at turn 6, then resumed
     date: 2026-11-10
 
-  - dir: pilot-qwen3/Qwen-Qwen3-8B
-    config: configs/pilot-qwen3.yaml
+  - dir: qwen3-8b-think
     model: Qwen/Qwen3-8B
     label: "Qwen3-8B, thinking"
     reasoning: native
@@ -55,8 +49,7 @@ runs:
     job: [job_1794271956217_rmwqjj]
     date: 2026-11-10
 
-  - dir: pilot-qwen3/Qwen-Qwen3-14B
-    config: configs/pilot-qwen3.yaml
+  - dir: qwen3-14b-think
     model: Qwen/Qwen3-14B
     label: "Qwen3-14B, thinking"
     reasoning: native
@@ -64,8 +57,7 @@ runs:
     job: [job_1794276642481_29h98g]
     date: 2026-11-10
 
-  - dir: pilot-qwen3-nothink/Qwen-Qwen3-4B
-    config: configs/pilot-qwen3-nothink.yaml
+  - dir: qwen3-4b-direct
     model: Qwen/Qwen3-4B
     label: "Qwen3-4B, no-think"
     reasoning: none
@@ -73,8 +65,7 @@ runs:
     job: [job_1794314822658_7jkeoo]
     date: 2026-11-10
 
-  - dir: pilot-qwen3-nothink/Qwen-Qwen3-8B
-    config: configs/pilot-qwen3-nothink.yaml
+  - dir: qwen3-8b-direct
     model: Qwen/Qwen3-8B
     label: "Qwen3-8B, no-think"
     reasoning: none
@@ -82,38 +73,10 @@ runs:
     job: [job_1794314822658_7jkeoo]
     date: 2026-11-10
 
-  - dir: pilot-qwen3-nothink/Qwen-Qwen3-14B
-    config: configs/pilot-qwen3-nothink.yaml
+  - dir: qwen3-14b-direct
     model: Qwen/Qwen3-14B
     label: "Qwen3-14B, no-think"
     reasoning: none
     role: control
     job: [job_1794314822658_7jkeoo]
     date: 2026-11-10
-
-  - dir: pilot/Qwen-Qwen2.5-3B-Instruct
-    config: configs/pilot.yaml
-    model: Qwen/Qwen2.5-3B-Instruct
-    label: "Qwen2.5-3B"
-    reasoning: none
-    role: pilot
-    job: [job_1793815072136_xewsay]
-    date: 2026-11-04
-
-  - dir: pilot/Qwen-Qwen2.5-7B-Instruct
-    config: configs/pilot.yaml
-    model: Qwen/Qwen2.5-7B-Instruct
-    label: "Qwen2.5-7B"
-    reasoning: none
-    role: pilot
-    job: [job_1793815072136_xewsay]
-    date: 2026-11-04
-
-  - dir: pilot/Qwen-Qwen2.5-14B-Instruct
-    config: configs/pilot.yaml
-    model: Qwen/Qwen2.5-14B-Instruct
-    label: "Qwen2.5-14B"
-    reasoning: none
-    role: pilot
-    job: [job_1793815072136_xewsay]
-    date: 2026-11-04

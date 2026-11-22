@@ -51,4 +51,4 @@ C3 cannot pass an environment variable into a job, so `run.sh` selects its confi
 `ACTIVE_CONFIG` variable in the file. `CONFIG=... c3 deploy` sets it only in the local CLI and
 the job silently falls back to the default.
 
-`configs/smoke.yaml` (8 calls) is the C3 shakeout config; `run.sh` points at it by default.
+`configs/smoke/` holds the shakeouts; run one on C3 before paying for a full arm.
