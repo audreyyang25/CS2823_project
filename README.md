@@ -26,7 +26,7 @@ scripts/                  cross-run figures, read from finished results
 results/
   runs.yaml               config, model and C3 job behind each run (checked by a test)
   <config>/<model>/       one run: replies, analyze.py outputs, judge labels
-  figures/                cross-run figures; figures/paper/ holds the paper's
+  figures/                cross-run and paper figures (see figures/README.md)
 docs/                     METHODS.md and per-arm findings
 run.sh, judge.sh, .c3     C3 job entry points and job config
 c3env/                    pyproject.toml + uv.lock for the environment C3 builds

@@ -1,7 +1,7 @@
 """Paper figures for the Results section: fig_{sensitivity_weekly, path_ratio,
 path_premium, persona, transition, mechanism}.png and mechanism_points.csv.
 
-    python scripts/make_paper_figures.py            # -> results/figures/paper/
+    python scripts/make_paper_figures.py            # -> results/figures/
 
 Reads each run's analyze.py and judge outputs, plus row-level replies (responses.jsonl,
 or reasoning.csv where the raw file is not committed) so that rows read directly get
@@ -21,7 +21,7 @@ import pandas as pd
 from demand_sim.analyze import drop_unstated
 
 R = Path(__file__).resolve().parents[1] / "results"
-OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else R / "figures" / "paper"
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else R / "figures"
 OUT.mkdir(parents=True, exist_ok=True)
 LEAD = R / "pilot-huit-gpt5mini-low/gpt-5-mini"
 
