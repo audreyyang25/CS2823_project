@@ -75,8 +75,9 @@ goes back into the history.
 an old `answer_text or raw` fallback once put a whole ~3000-token scratchpad into later
 weeks' context. That pushed one prompt past `max_model_len`, and vLLM rejects an
 over-long prompt for the entire batch, so one session cost a turn of 800 calls. Such turns
-now contribute an empty message, and `analyze.drop_unstated` removes the row (single-turn)
-or the whole session (multi-turn) from every fit.
+now contribute an empty message, and `analyze.drop_unstated` removes every reply without a
+stated quantity (cut off, salvaged from reasoning, or unparsed): the row in single-turn, the
+whole session in multi-turn, from every fit and every judge report.
 
 ## Reasoning modes
 

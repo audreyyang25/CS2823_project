@@ -176,7 +176,7 @@ Points worth making explicit in the paper:
 
 ### 1.6 Resumability, and the failure mode worth reporting
 Legacy storage keeps nothing between jobs, so resumption goes through the upload:
-`run.sh --resume-from c3_resume/<config-name>`, staged from the previous `c3 pull`. An
+`run.sh --resume-from c3_resume/<name>`, staged from the previous `c3 pull`. An
 output directory is resumable and extendable — re-running replays saved rows into each
 session's history and makes only the missing calls — and it **refuses** if the config
 differs in anything but designated plumbing keys, so two experiments can never mix in one
@@ -186,13 +186,13 @@ One methodological failure is worth a footnote because it shaped the data: **a r
 truncated mid-scratchpad must never re-enter the conversation history.** A reply cut off
 inside `<think>` has no text after the tag, so a blanket "answer text, else raw" fallback
 put the entire ~3070-token scratchpad into the context later weeks see — the opposite of
-`keep_reasoning_in_history: false`. This killed one 14B-arm job at turn 6 of 6: 32 of 5200
+`keep_reasoning_in_history: false`. This killed the first Qwen3-4B job at turn 6 of 6: 32 of 5200
 replies (0.6%) truncated, and the two sessions that truncated *twice* pushed their week-6
 prompt to 5121 tokens against `max_model_len` 5120. Because **vLLM rejects an over-long
 prompt for the entire batch**, two sessions out of 2000 destroyed a turn of 800 calls. The
 fix restricts the raw fallback to replies with no scratchpad at all; a truncated turn now
-contributes an empty message rather than a number the model never stated. Affected rows
-keep the `truncated` flag so analysis can drop the sessions containing one.
+contributes an empty message rather than a number the model never stated, and the
+analysis excludes such conversations (§3).
 
 ### 1.7 Compute actually used (L40 @ £0.95/hr)
 Durations are **start → finish** from the platform's job records (excluding queue wait).
@@ -233,21 +233,21 @@ exhausts retries **yields an exception rather than aborting the batch** — the 
 missing and picked up by a resumed run. Contrast with Path A, where the unit of failure is
 the whole GPU batch.
 
-### 2.2 Two distinct hosted arms
-These are *different modes of the API*, not just different models, and the paper should
-separate them.
+### 2.2 Three hosted arms
+The two reasoning arms are *different modes of the API*, not just different models, and
+the paper should separate them; the direct arm is the no-reasoning baseline for both.
 
-| | gpt-4o-mini (prompted CoT) | gpt-5-mini (reasoning model) |
-|---|---|---|
-| config | `gpt-4o-mini-cot.yaml` | `gpt-5-mini-think-low.yaml` |
-| API | Chat Completions | **Responses** |
-| `elicit_reasoning` | **true** | false |
-| `keep_reasoning_in_history` | **true** | false |
-| temperature / top_p | 1.0 / 1.0 (sent) | 1.0 / 1.0 (**not sent**) |
-| seed | sent | **none available** |
-| token cap | `max_tokens: 512` | `max_output_tokens: 1000` |
-| `reasoning_effort` | — | `low` |
-| `reasoning_summary` | — | `auto` |
+| | gpt-4o-mini (direct) | gpt-4o-mini (prompted CoT) | gpt-5-mini (reasoning model) |
+|---|---|---|---|
+| config | `gpt-4o-mini-direct.yaml` | `gpt-4o-mini-cot.yaml` | `gpt-5-mini-think-low.yaml` |
+| API | Chat Completions | Chat Completions | **Responses** |
+| `elicit_reasoning` | false | **true** | false |
+| `keep_reasoning_in_history` | false | **true** | false |
+| temperature / top_p | 1.0 / 1.0 (sent) | 1.0 / 1.0 (sent) | 1.0 / 1.0 (**not sent**) |
+| seed | sent | sent | **none available** |
+| token cap | `max_tokens: 16` | `max_tokens: 512` | `max_output_tokens: 1000` |
+| `reasoning_effort` | — | — | `low` |
+| `reasoning_summary` | — | — | `auto` |
 
 **Chat Completions arm (gpt-4o-mini).** Reasoning is *prompted*: `elicit_reasoning: true`
 swaps in a template asking for visible reasoning before a final `ANSWER: n` line. This is a
@@ -296,10 +296,24 @@ Completions) or `status == "incomplete"` with `incomplete_details.reason ==
   `answer_text` is the remainder and is what enters the history. Analysis flags:
   `truncated`, `quantity_from_reasoning` (salvaged from inside a scratchpad — low quality),
   `unit_mismatch`, `has_answer_line`.
+- **Exclusions.** A reply whose quantity the model never stated is dropped before any fit:
+  one cut off by the token limit, one whose number had to be read out of its unfinished
+  reasoning, or one with no usable number at all. In a multi-turn chat the whole
+  conversation is dropped, because every later week saw that non-answer in its history;
+  a single-turn reply loses only itself (`analyze.drop_unstated`). This removes 54 of 6000
+  gpt-5-mini replies (9 conversations) and, of the Qwen3 thinking arms, 144 / 846 / 123 for
+  4B / 8B / 14B; every arm's `tests.txt` states its count. The judge reports apply the same
+  exclusion, so strategy shares describe the replies the elasticities do.
 - **Estimator.** Elasticity from a **Poisson GLM**, `log E[q] = a + ε·log P`, which handles
   `q = 0` without a `log(q+1)` fudge, with **standard errors clustered by `session_id`**
   because answers within one chat are not independent. The constant-price condition has no
-  price variation and is excluded from the elasticity fits by design.
+  price variation and is excluded from the elasticity fits by design. Week 1 of a
+  multi-turn chat is the single-turn question itself, so every multi-turn estimate, and the
+  single- vs multi-turn interaction (H1), is also reported for weeks 2-6 only.
+- **Path dependence (H2)** compares deflationary and inflationary quantities at identical
+  prices with price fixed effects, and at each price with a Mann-Whitney test. Its effect
+  size is reported as a win rate: the share of (deflationary, inflationary) pairs in which
+  the deflationary conversation bought more (U divided by the number of pairs).
 - **Week-by-week elasticity uses two non-interchangeable estimators.** Within a single week
   only the `random` trajectory varies price across sessions, so the cross-sectional
   `weekly_elasticity` uses `random` alone. `transition_elasticity` (within-chat, step
@@ -308,7 +322,11 @@ Completions) or `status == "incomplete"` with `incomplete_details.reason ==
   `log(Σq_t / Σq_{t−1}) / Δlog P`, so week-to-week drift is folded in and the constant
   path's log change is printed beside it for comparison.
 - **LLM-as-judge over the scratchpads** (`judge.py`) labels *why* a number was chosen, from
-  a taxonomy read off real output. It runs as its own C3 job with
+  a taxonomy read off real output: first from gpt-4o-mini, then revised after checking all
+  five judged arms, where the judge could not reliably tell round numbers in ounces from
+  round numbers in pounds, and "repeated last week" mixed a repeated quantity with a
+  repeated dollar amount. The committed labels use the first list; the re-judge with the
+  revised one is pending (`TODO.md`). It runs as its own C3 job with
   **`NousResearch/Meta-Llama-3.1-8B-Instruct`** (an ungated mirror of
   `meta-llama/Llama-3.1-8B-Instruct`, chosen so no gated-model token need be uploaded),
   greedy at temperature 0, `max_model_len` 8192. Two design points make it reportable:
@@ -361,3 +379,7 @@ Completions) or `status == "incomplete"` with `incomplete_details.reason ==
 5. **gpt-5-mini reasoning is observed only through summaries**, which are both incomplete
    (974/6000 absent) and less faithful than raw scratchpads (85.5% vs 96.6–99.3%
    verification).
+6. **The prompt states no inventory.** In multi-turn chats the model's only memory is its own
+   earlier answers, as bare numbers; nothing says what it already has at home. The absence
+   of stockpiling and pantry depletion may therefore reflect what the model was told as
+   much as how it reasons.

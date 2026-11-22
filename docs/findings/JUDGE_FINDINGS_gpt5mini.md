@@ -1,5 +1,13 @@
 # What gpt-5-mini's reasoning says about each price trajectory
 
+> **Status, 2026-11-22.** Written 2026-11-09 from all 5013 judged replies. Since then the
+> exclusion rule (`docs/METHODS.md` §3) leaves out 34 of them; no strategy share moves by more
+> than 0.9 points and verification stays 85.5%, so the findings below stand. The labels use
+> the judge's first strategy list ("round number, direct" vs "converted" is unreliable;
+> "anchor" includes some repeated dollar amounts); this document is redone after the
+> re-judge (`TODO.md`, item 1). Current numbers:
+> `results/gpt-5-mini-think-low/judge/judge_report.txt`.
+
 An LLM-as-judge pass (`src/demand_sim/judging/judge.py`) over the **reasoning summaries** of the
 `gpt-5-mini` reasoning-model run, labelling **why** each weekly quantity was chosen rather than
 what the quantities do. `analyze.py` covers the latter.

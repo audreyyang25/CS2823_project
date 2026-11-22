@@ -1,5 +1,12 @@
 # What the chain of thought says about each price trajectory
 
+> **Status, 2026-11-22.** Written 2026-11-07 from all 6000 replies. Still current: the
+> exclusion rule (`docs/METHODS.md` §3) removes no reply from this run, and the decimal-answer
+> fix changed one quantity (37 → 38), so every number below stands. The labels use the
+> judge's first strategy list, in which "round number, direct" vs "converted" is unreliable
+> and "anchor" includes some repeated dollar amounts; this document is redone after the
+> re-judge (`TODO.md`, item 1). Current numbers: `results/gpt-4o-mini-cot/judge/judge_report.txt`.
+
 An LLM-as-judge pass (`src/demand_sim/judging/judge.py`) over the scratchpads of the
 `elicit_reasoning` run, labelling **why** each weekly quantity was chosen rather than what the
 quantities do. `analyze.py` covers the latter.

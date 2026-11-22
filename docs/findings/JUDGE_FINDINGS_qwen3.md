@@ -1,5 +1,15 @@
 # Judge findings: the Qwen3 thinking arm
 
+> **Status, 2026-11-22.** Written 2026-11-10 from all 18000 replies. Since then the exclusion
+> rule (`docs/METHODS.md` §3) leaves out 143 / 815 / 122 judged replies for 4B / 8B / 14B.
+> 4B and 14B barely move (no strategy share by more than 0.7 points). **8B does:** the
+> excluded conversations, cut off mid-reasoning, rarely divided a budget, so budget
+> division on the random path rises from 66.7% to 79.5% and verification from 96.6% to
+> 97.9%; 8B shares below are understated. The labels use the judge's first strategy list
+> ("round number, direct" vs "converted" is unreliable; "anchor" includes some repeated
+> dollar amounts); this document is redone after the re-judge (`TODO.md`, item 1). Current
+> numbers: `results/qwen3-*-think/judge/judge_report.txt`.
+
 LLM-as-judge over the chain of thought of `configs/qwen3-*-think.yaml` — the native
 `<think>` reasoning arm — at all three model sizes. This is the companion to
 `JUDGE_FINDINGS_4omini.md` (prompted scratchpads) and `JUDGE_FINDINGS_gpt5mini.md`

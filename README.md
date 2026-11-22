@@ -168,10 +168,13 @@ judge/                the LLM judge's reading of the reasoning
 - **Elasticity** comes from a Poisson GLM, `log E[q] = a + ε log P`, which handles `q = 0`.
   Standard errors are clustered by conversation, since answers within one chat are not
   independent.
-- **Replies the model never finished are excluded.** A reply cut off while reasoning, or
-  whose number had to be read out of its unfinished reasoning, is dropped. In a multi-turn
-  chat its whole conversation is dropped, because every later week saw the gap
-  (`analyze.drop_unstated`).
+- **Replies without a stated quantity are excluded.** A reply cut off while reasoning,
+  whose number had to be read out of its unfinished reasoning, or with no usable number at
+  all is dropped. In a multi-turn chat its whole conversation is dropped, because every
+  later week saw that non-answer (`analyze.drop_unstated`); each run's `tests.txt` states
+  how many replies this removed.
+- **Week 1 is a single-turn question,** so every multi-turn estimate is also reported for
+  weeks 2-6 only, the clean comparison with single-turn.
 - **The price paths share the same six prices**, so path dependence compares quantities at
   identical prices. The random path breaks the link between price and week, and the
   constant path measures drift over the weeks.

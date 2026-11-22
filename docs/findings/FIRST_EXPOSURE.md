@@ -1,5 +1,11 @@
 # First exposure: does the model buy the same amount the first time it sees a price?
 
+> **Status, 2026-11-22.** Written 2026-11-09. Three of its six runs (the Qwen2.5 pilot) have
+> since been deleted, and it predates the Qwen3 arms and the exclusion rule
+> (`docs/METHODS.md` §3), which moves the gpt-5-mini week-1 numbers slightly (high income
+> −0.46 → −0.45). The verdict holds for the runs still here. Current numbers for every
+> arm: `results/<run>/elasticity/first_exposure.txt`.
+
 **Hypothesis.** The first purchase in a chat is a default amount, whatever the price.
 Week 1 of `constant` (6 c/oz), `deflationary` (10 c/oz) and `inflationary` (3 c/oz) would
 then all buy roughly the same quantity, and price response would only appear once there is
