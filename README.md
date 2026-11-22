@@ -61,6 +61,10 @@ analysis of every run, the judge reports, and every figure, then lists any file 
 python scripts/reproduce.py analysis
 ```
 
+The committed results were made with Python 3.11, pandas 3.1.0, numpy 2.4.6, scipy
+1.17.1, statsmodels 0.15.0 and matplotlib 3.11.2. Other versions should give the same
+statistics, but figures may differ by a few pixels, which `git status` will show.
+
 The Qwen3 runs' raw replies are too large to commit. The thinking arms are rebuilt from
 `reasoning.csv`, which holds every reply. The no-thinking arms (`qwen3-*-direct`) and
 `figures/spend_vs_price.png` are skipped, and their committed outputs are kept. Those

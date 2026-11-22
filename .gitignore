@@ -7,27 +7,17 @@ __pycache__/
 .env.local
 .DS_Store
 
-# C3 local checkout sync state: per-machine, never uploaded, must not be committed
-# or copied to another checkout (c3 docs: "Do not edit .c3-runtime-sync-* records
-# yourself"). Deleting these orphans the remote workspace binding.
+# C3: per-machine sync state (never edit or copy it) and folders made by `c3 pull`.
 .c3-runtime-sync-*
 .c3-runtime/
 job_*/
 
-# Raw per-reply data under results/: large, and regenerable with a `c3 pull`. The three
-# Qwen3 thinking arms alone are 321 MB against a 25 MB repo. Everything DERIVED stays
-# tracked -- judgements.jsonl (~5 MB/arm), judge_report.txt, the CSVs and the plots -- so
-# a run stays reviewable without the bulk.
-# Scoped to results/ ON PURPOSE. c3_resume/ holds files of exactly these names and must
-# never be ignored: whether C3's upload honours .gitignore is unverified, and ignoring it
-# would silently start every job from scratch (see the c3 skill). Same reason c3_judge/
-# is absent here -- stage it, run the pass, then delete the staged copy.
-# Note this does NOT untrack the 7 pre-2026-11-10 runs whose raw files are already
-# committed; a gitignore rule never removes what is already in the index.
+# Raw replies are too large to commit (the Qwen3 thinking arms alone are ~320 MB);
+# everything derived from them is tracked. The three OpenAI runs' raw files were
+# committed before this rule and stay, since scripts/reproduce.py rebuilds from them.
+# c3_resume/ and c3_judge/ are deliberately NOT ignored, because C3 must upload them;
+# a test fails if either is ever committed.
 results/**/responses.jsonl
 results/**/transcripts.jsonl
-# Pre-re-judge label backups (judgements.jsonl.bak400): the 2026-11-10 labels from before
-# the judge's output cap went 400 -> 900. Superseded -- they differ from the tracked
-# finals in only the 40 rows that then parsed -- but kept on disk rather than deleted,
-# since they cannot be regenerated without paying for another judge pass.
+# Judge-label backups from before the judge's output cap was raised.
 results/**/*.bak*
