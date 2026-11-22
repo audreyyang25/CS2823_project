@@ -18,9 +18,9 @@ import matplotlib.ticker as mt
 import numpy as np
 import pandas as pd
 
-from demand_sim.analyze import drop_unstated, excluded_keys, load, poisson_fit
-from demand_sim.runs import load_runs
-from demand_sim.style import GRID, INK, MUTED, PERSONA_COLORS, SERIES_COLORS, clean_axes
+from demand_sim.analysis.analyze import drop_unstated, excluded_keys, load, poisson_fit
+from demand_sim.analysis.runs import load_runs
+from demand_sim.analysis.style import GRID, INK, MUTED, PERSONA_COLORS, SERIES_COLORS, clean_axes
 
 R = Path(__file__).resolve().parents[1] / "results"
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else R / "figures"

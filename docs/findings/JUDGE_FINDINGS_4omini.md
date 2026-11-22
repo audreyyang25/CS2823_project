@@ -1,6 +1,6 @@
 # What the chain of thought says about each price trajectory
 
-An LLM-as-judge pass (`src/demand_sim/judge.py`) over the scratchpads of the
+An LLM-as-judge pass (`src/demand_sim/judging/judge.py`) over the scratchpads of the
 `elicit_reasoning` run, labelling **why** each weekly quantity was chosen rather than what the
 quantities do. `analyze.py` covers the latter.
 
@@ -13,7 +13,7 @@ quantities do. `analyze.py` covers the latter.
 | JSON parse rate | **99.8%** (12 unparseable of 5800 new) |
 | Arithmetic verification | **78.4%** (2613/3335 of the rows where the judge named a spend target) |
 
-Reproduce the aggregates with `python -m demand_sim.judge_report results/gpt-4o-mini-cot`.
+Reproduce the aggregates with `python -m demand_sim.judging.judge_report results/gpt-4o-mini-cot`.
 
 ## How to read this
 

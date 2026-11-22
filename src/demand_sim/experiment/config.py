@@ -152,6 +152,6 @@ if __name__ == "__main__":
     import sys
 
     if len(sys.argv) != 2:
-        sys.exit("usage: python -m demand_sim.config <config.yaml>  (prints it fully resolved)")
+        sys.exit("usage: python -m demand_sim.experiment.config <config.yaml>  (prints it fully resolved)")
     resolved = dataclasses.asdict(ExperimentConfig.from_yaml(sys.argv[1]))
     print(yaml.safe_dump(resolved, sort_keys=False), end="")

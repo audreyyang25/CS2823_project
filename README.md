@@ -10,7 +10,7 @@ price elasticities, and ask how they depend on:
 - **Model and reasoning:** gpt-5-mini (the lead arm), gpt-4o-mini with and without prompted
   reasoning, and Qwen3-4B/8B/14B with thinking on and off
 
-Prompts follow prompt 2 of Gui & Toubia (2023); see `src/demand_sim/prompts.py`. The arms
+Prompts follow prompt 2 of Gui & Toubia (2023); see `src/demand_sim/experiment/prompts.py`. The arms
 are described in `configs/README.md`, the method in `docs/METHODS.md`, and the findings from
 reading the models' reasoning in `docs/findings/`.
 
@@ -20,7 +20,10 @@ reading the models' reasoning in `docs/findings/`.
 configs/                  one YAML per model arm; configs/<name>.yaml writes results/<name>/
   base/                   settings the arms share, inherited via `extends:`
   smoke/                  cheap shakeouts, run before a full arm
-src/demand_sim/           the package: run the experiment, analyze it, judge the reasoning
+src/demand_sim/
+  experiment/             config, prompts, price paths, model backends, run the grid
+  analysis/               analyze a run; the run list (runs.py) and shared plot style
+  judging/                the LLM judge over the reasoning, and its report
 scripts/                  cross-run figures, and reproduce.py
 results/
   runs.yaml               every run: model, role, C3 job (checked against configs by a test)
@@ -85,9 +88,9 @@ Get-Content .env.local | Where-Object { $_ -match '^OPENAI_API_KEY=' } |
 Then, for each of `gpt-5-mini-think-low`, `gpt-4o-mini-cot` and `gpt-4o-mini-direct`:
 
 ```bash
-python -m demand_sim.run --config configs/smoke/gpt-4o-mini-direct.yaml --out results/smoke/gpt-4o-mini-direct
-python -m demand_sim.run --config configs/gpt-5-mini-think-low.yaml --out results/gpt-5-mini-think-low
-python -m demand_sim.analyze results/gpt-5-mini-think-low
+python -m demand_sim.experiment.run --config configs/smoke/gpt-4o-mini-direct.yaml --out results/smoke/gpt-4o-mini-direct
+python -m demand_sim.experiment.run --config configs/gpt-5-mini-think-low.yaml --out results/gpt-5-mini-think-low
+python -m demand_sim.analysis.analyze results/gpt-5-mini-think-low
 ```
 
 ### Qwen3 arms (vLLM on a C3 GPU)
@@ -102,7 +105,7 @@ its docs.
    `-direct` arms fit one job (~7 min).
 2. Deploy and download: `c3 deploy -f --storage=legacy`, then `c3 pull <job-id>`.
 3. Copy `<job-id>/artifacts/<name>/` to `results/<name>/`, then
-   `python -m demand_sim.analyze results/<name>`.
+   `python -m demand_sim.analysis.analyze results/<name>`.
 
 If a job stops partway, copy its pulled folder to `c3_resume/<name>/` and deploy again; the
 job makes only the missing calls. Delete `c3_resume/` afterwards: a folder left there makes
@@ -118,7 +121,7 @@ the next job of that config resume from it.
 mkdir -p c3_judge && cp -r results/<name> c3_judge/
 c3 deploy -f --storage=legacy        # with `script: judge.sh` in .c3
 c3 pull <job-id>                     # then copy judgements.jsonl into results/<name>/
-python -m demand_sim.judge_report results/<name>
+python -m demand_sim.judging.judge_report results/<name>
 ```
 
 ## Outputs of one run (`results/<name>/`)

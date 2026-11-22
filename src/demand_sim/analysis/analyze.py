@@ -1,7 +1,7 @@
 """Fit demand curves and price elasticities from a run's replies (see `load`).
 
 Usage:
-    python -m demand_sim.analyze results/qwen3-8b-think
+    python -m demand_sim.analysis.analyze results/qwen3-8b-think
 
 Writes summary.csv, elasticities.csv, arc_elasticities.csv, tests.txt,
 first_exposure.txt and the demand_curves*.png family (raw, _demeaned and _ratio,
@@ -47,8 +47,8 @@ def load(run_dir: Path) -> pd.DataFrame:
     elif not sheet.exists():
         raise FileNotFoundError(f"{raw} is not in the repo (too large to commit)")
     else:
-        from .config import ExperimentConfig
-        from .run import build_sessions
+        from ..experiment.config import ExperimentConfig
+        from ..experiment.run import build_sessions
 
         df = pd.read_csv(sheet, keep_default_na=False, na_values=[""])
         cfg = ExperimentConfig.from_yaml(run_dir / "config.yaml")

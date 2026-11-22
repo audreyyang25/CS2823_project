@@ -23,7 +23,7 @@ Configs inherit with `extends:`: `base/experiment.yaml` holds the shared experim
 only what is its own. Nested blocks such as `model:` merge; lists are replaced. To see
 everything an arm runs with:
 
-    python -m demand_sim.config configs/qwen3-8b-think.yaml
+    python -m demand_sim.experiment.config configs/qwen3-8b-think.yaml
 
 `smoke/` holds cheap shakeouts, each extending the arm it tests; they write to
 `results/smoke/`, which is not committed.

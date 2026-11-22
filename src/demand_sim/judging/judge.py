@@ -25,7 +25,7 @@ the agreement rate. A judge that cannot survive that check should not be believe
 an LLM grading free text is otherwise unfalsifiable.
 
 Usage:
-    python -m demand_sim.judge results/gpt-4o-mini-cot \\
+    python -m demand_sim.judging.judge results/gpt-4o-mini-cot \\
         --model meta-llama/Llama-3.1-8B-Instruct --backend vllm
 
 Judging is resumable: rows already in judgements.jsonl are skipped, and each label is
@@ -41,9 +41,9 @@ from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
-from .backends import Backend, as_reply, make_backend
-from .config import ExperimentConfig, ModelConfig
-from .run import stable_int
+from ..experiment.backends import Backend, as_reply, make_backend
+from ..experiment.config import ExperimentConfig, ModelConfig
+from ..experiment.run import stable_int
 
 # The strategy taxonomy. Derived by reading real scratchpads from
 # results/gpt-4o-mini-cot, not invented a priori -- every label below was
@@ -404,7 +404,7 @@ def summarize(path: Path, exclude: set[tuple[str, int]] = frozenset()) -> tuple[
 
 def _excluded(run_dir: Path) -> set[tuple[str, int]]:
     """Replies the analysis drops, or none (with a note) if the replies cannot be read."""
-    from .analyze import excluded_keys
+    from ..analysis.analyze import excluded_keys
 
     try:
         return excluded_keys(run_dir)
@@ -451,7 +451,7 @@ def main() -> None:
     except ImportError:
         print(f"\nwrote {path.name} ({sum(1 for _ in path.open())} labels).")
         print("pandas is not installed here (expected inside a C3 job); summarise after "
-              f"pulling with:\n  python -m demand_sim.judge_report {args.run_dir}")
+              f"pulling with:\n  python -m demand_sim.judging.judge_report {args.run_dir}")
         return
 
     _, report = summarize(path, _excluded(args.run_dir))

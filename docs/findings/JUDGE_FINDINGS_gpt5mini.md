@@ -1,6 +1,6 @@
 # What gpt-5-mini's reasoning says about each price trajectory
 
-An LLM-as-judge pass (`src/demand_sim/judge.py`) over the **reasoning summaries** of the
+An LLM-as-judge pass (`src/demand_sim/judging/judge.py`) over the **reasoning summaries** of the
 `gpt-5-mini` reasoning-model run, labelling **why** each weekly quantity was chosen rather than
 what the quantities do. `analyze.py` covers the latter.
 
@@ -18,7 +18,7 @@ most weight. A result that holds across both is no longer a quirk of one model.
 | JSON parse rate | **99.8%** (10 unparseable of 5013) |
 | Arithmetic verification | **85.5%** (3628 rows carried a spend target; 85.5% of those reconcile) |
 
-Reproduce the aggregates with `python -m demand_sim.judge_report results/gpt-5-mini-think-low`.
+Reproduce the aggregates with `python -m demand_sim.judging.judge_report results/gpt-5-mini-think-low`.
 
 ## How to read this
 

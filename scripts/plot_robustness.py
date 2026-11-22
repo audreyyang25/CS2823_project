@@ -1,6 +1,6 @@
 """Cross-model robustness figure: Poisson price elasticity (95% CI) for every model arm.
 
-Reads each run's `elasticities.csv` (written by `python -m demand_sim.analyze <run>`) and
+Reads each run's `elasticities.csv` (written by `python -m demand_sim.analysis.analyze <run>`) and
 draws one forest plot per condition x persona, so scale, model family and reasoning mode
 can be compared on one shared x-axis.
 
@@ -14,9 +14,9 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.lines import Line2D
 
-from demand_sim.analyze import drop_unstated, load
-from demand_sim.runs import load_runs
-from demand_sim.style import GRID, INK, MUTED, SERIES_COLORS
+from demand_sim.analysis.analyze import drop_unstated, load
+from demand_sim.analysis.runs import load_runs
+from demand_sim.analysis.style import GRID, INK, MUTED, SERIES_COLORS
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "results" / "figures"

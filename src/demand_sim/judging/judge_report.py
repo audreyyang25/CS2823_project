@@ -3,7 +3,7 @@
 A C3 judge job writes the labels and stops there: `c3env` carries vLLM but not pandas,
 and aggregating 6000 rows does not need an 80 GB card. Run this on the pulled directory.
 
-    python -m demand_sim.judge_report results/gpt-4o-mini-cot
+    python -m demand_sim.judging.judge_report results/gpt-4o-mini-cot
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """Run the purchase-quantity experiment grid.
 
 Usage:
-    python -m demand_sim.run --config configs/qwen3-8b-think.yaml --out results/qwen3-8b-think
+    python -m demand_sim.experiment.run --config configs/qwen3-8b-think.yaml --out results/qwen3-8b-think
 
 Re-running the same command into the same --out directory RESUMES it: every reply is
 saved the moment it arrives, and only the calls not yet in responses.jsonl are made.

@@ -53,7 +53,7 @@ for config in $CONFIGS; do
   if [[ -f "$RESUME/responses.jsonl" ]]; then
     echo "resuming from $RESUME ($(wc -l < "$RESUME/responses.jsonl") saved replies)"
   fi
-  if python3 -m demand_sim.run --config "$config" --out "$OUT" --resume-from "$RESUME"; then
+  if python3 -m demand_sim.experiment.run --config "$config" --out "$OUT" --resume-from "$RESUME"; then
     echo "=== $name COMPLETE ==="
   else
     echo "=== $name INCOMPLETE (see above) ==="

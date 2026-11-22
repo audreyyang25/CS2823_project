@@ -27,10 +27,10 @@ README.md covers rerunning the models (OpenAI and C3). Figures are PNG only; nev
 
 `configs/<name>.yaml` produces `results/<name>/`, named `<model>-<size>-<mode>` with mode
 `direct`, `cot` or `think`. `results/runs.yaml` lists every run (label, reasoning mode, role,
-C3 jobs) in the order the paper's figures use; `demand_sim/runs.py` reads it, and a test
+C3 jobs) in the order the paper's figures use; `demand_sim/analysis/runs.py` reads it, and a test
 checks each run's saved `config.yaml` against its config. Shakeouts live in `configs/smoke/`
 and write to the ignored `results/smoke/`, so they can never resume into a real run.
-Configs inherit through `extends:` from `configs/base/`; `python -m demand_sim.config <file>`
+Configs inherit through `extends:` from `configs/base/`; `python -m demand_sim.experiment.config <file>`
 prints one fully resolved. `configs/README.md` explains each arm's settings.
 
 The Qwen3 runs' `responses.jsonl` are not committed (too large). `analyze.load` rebuilds

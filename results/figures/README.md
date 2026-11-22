@@ -2,7 +2,7 @@
 
 Generated, not hand-edited. Rerun the script to update a figure; per-run plots
 (`demand_curves*.png`, `weekly_elasticity.png`, ...) live in each run's own folder and
-come from `python -m demand_sim.analyze <run>`.
+come from `python -m demand_sim.analysis.analyze <run>`.
 
 | Figure | Script | Reads |
 |---|---|---|

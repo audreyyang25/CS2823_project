@@ -2,11 +2,11 @@ import dataclasses
 import json
 import random
 
-from demand_sim.config import ExperimentConfig, ModelConfig, Persona, Units
-from demand_sim.prompts import (parse_quantity, parse_response, persona_text,
+from demand_sim.experiment.config import ExperimentConfig, ModelConfig, Persona, Units
+from demand_sim.experiment.prompts import (parse_quantity, parse_response, persona_text,
                                  system_prompt, user_prompt)
-from demand_sim.run import build_sessions, run
-from demand_sim.trajectories import make_trajectory
+from demand_sim.experiment.run import build_sessions, run
+from demand_sim.experiment.trajectories import make_trajectory
 
 PRICES = [3, 4, 5, 6, 8, 10]  # cents per ounce
 UNITS = Units()  # ounces / cents per ounce
@@ -151,7 +151,7 @@ def test_mock_demand_is_downward_sloping_and_persona_split(tmp_path):
 
 def test_weekly_and_transition_elasticity_recover_the_mock(tmp_path):
     """The mock has no history effects: every week and every step must give its true eps."""
-    from demand_sim.analyze import load, transition_elasticity, weekly_elasticity
+    from demand_sim.analysis.analyze import load, transition_elasticity, weekly_elasticity
 
     run(_cfg(n_trials=60), tmp_path)
     ok = load(tmp_path)
@@ -175,7 +175,7 @@ def test_previous_week_join_skips_a_missing_week():
     """A dropped (unparsed) week must leave a gap, not pair week 4 with week 2."""
     import pandas as pd
 
-    from demand_sim.analyze import with_previous_week
+    from demand_sim.analysis.analyze import with_previous_week
 
     mt = pd.DataFrame({"session_id": ["s"] * 3, "turn": [1, 2, 4], "price": [3, 4, 6],
                        "quantity": [10, 9, 7], "prev_price": [None, 3, 5]})
@@ -187,7 +187,7 @@ def test_previous_week_join_skips_a_missing_week():
 def test_unstated_quantity_drops_its_session_but_only_its_row_single_turn():
     import pandas as pd
 
-    from demand_sim.analyze import drop_unstated
+    from demand_sim.analysis.analyze import drop_unstated
 
     # mt-a: cut off in week 2. mt-c: week 3 has no number. Both go whole; mt-b stays.
     # st-1 is cut off, st-2 salvaged from reasoning, st-3 unparsed: each loses only itself.
@@ -272,7 +272,7 @@ def test_resume_refuses_a_different_experiment(tmp_path):
 
 
 def test_failed_calls_are_left_for_a_rerun(tmp_path):
-    from demand_sim import backends
+    from demand_sim.experiment import backends
 
     class Flaky(backends.MockBackend):
         calls = 0
@@ -283,7 +283,7 @@ def test_failed_calls_are_left_for_a_rerun(tmp_path):
                 yield i, RuntimeError("429") if Flaky.calls % 7 == 0 else reply
 
     orig = backends.make_backend
-    import demand_sim.run as run_mod
+    import demand_sim.experiment.run as run_mod
     run_mod.make_backend = lambda cfg: Flaky(cfg)
     try:
         missing = run(_cfg(), tmp_path / "flaky")
@@ -297,7 +297,7 @@ def test_failed_calls_are_left_for_a_rerun(tmp_path):
 
 def test_resume_from_another_directory_like_c3(tmp_path):
     """C3: job 1 writes to its artifacts dir; job 2 starts from an uploaded copy of it."""
-    from demand_sim.run import seed_from
+    from demand_sim.experiment.run import seed_from
     job1, staged, job2, fresh = (tmp_path / d for d in ("job1", "staged", "job2", "fresh"))
     run(_cfg(n_trials=2), job1)
     staged.mkdir()
@@ -343,7 +343,7 @@ from types import SimpleNamespace as NS
 def _fake_openai_backend(cfg, monkeypatch, response_fn, chat_fn=None):
     """OpenAIBackend with its client replaced, recording each request's kwargs."""
     import openai
-    from demand_sim import backends
+    from demand_sim.experiment import backends
     monkeypatch.setattr(openai, "OpenAI", lambda **kw: NS(
         responses=NS(create=response_fn), chat=NS(completions=NS(create=chat_fn))))
     return backends.OpenAIBackend(cfg)
@@ -399,8 +399,8 @@ def test_chat_api_reports_usage_and_cutoff(monkeypatch):
 
 
 def test_elicited_reply_cut_off_before_answer_has_no_quantity():
-    from demand_sim.backends import Reply
-    from demand_sim.run import _parse
+    from demand_sim.experiment.backends import Reply
+    from demand_sim.experiment.run import _parse
     cfg = _cfg(elicit_reasoning=True)
     cut = _parse(cfg, Reply("My budget is $69 and rice is 8 cents, so maybe 12", hit_token_limit=True))
     assert cut.quantity is None and cut.truncated
@@ -412,8 +412,8 @@ def test_elicited_reply_cut_off_before_answer_has_no_quantity():
 
 
 def test_run_saves_summary_and_token_counts(tmp_path, monkeypatch):
-    from demand_sim import backends
-    import demand_sim.run as run_mod
+    from demand_sim.experiment import backends
+    import demand_sim.experiment.run as run_mod
 
     class Summarising(backends.MockBackend):
         def generate(self, conversations, seeds):
@@ -435,7 +435,7 @@ def test_run_saves_summary_and_token_counts(tmp_path, monkeypatch):
 # --- LLM-as-judge over the chain of thought -------------------------------------
 
 def test_judge_parses_fenced_and_messy_json():
-    from demand_sim.judge import parse_judgement
+    from demand_sim.judging.judge import parse_judgement
 
     fenced = '```json\n{"strategies": ["budget_division"], ' \
              '"primary_strategy": "budget_division", "spend_target_usd": 10, ' \
@@ -459,7 +459,7 @@ def test_judge_parses_fenced_and_messy_json():
 
 def test_judge_verification_checks_the_arithmetic():
     """The judge's spend target is only believed when it reproduces the quantity."""
-    from demand_sim.judge import verify
+    from demand_sim.judging.judge import verify
 
     # $10 at 4 cents/oz buys 250 oz: the judge's account is confirmed.
     good = verify({"price": 4, "quantity": 250}, {"spend_target_usd": 10.0})
@@ -476,8 +476,8 @@ def test_judge_verification_checks_the_arithmetic():
 
 
 def test_judge_limit_samples_across_conditions_and_resumes(tmp_path):
-    from demand_sim.judge import judge_run
-    from demand_sim.config import ModelConfig
+    from demand_sim.judging.judge import judge_run
+    from demand_sim.experiment.config import ModelConfig
 
     run(_cfg(elicit_reasoning=True), tmp_path)
     judge = ModelConfig(backend="mock", name="mock-judge")
@@ -501,8 +501,8 @@ def test_judge_limit_samples_across_conditions_and_resumes(tmp_path):
 
 def test_judge_skips_replies_with_no_reasoning(tmp_path):
     """Without a scratchpad there is no stated reason, so there is nothing to judge."""
-    from demand_sim.judge import judge_run, reasoning_text
-    from demand_sim.config import ModelConfig
+    from demand_sim.judging.judge import judge_run, reasoning_text
+    from demand_sim.experiment.config import ModelConfig
 
     run(_cfg(), tmp_path)  # elicit_reasoning off -> no reasoning text
     rows = [json.loads(line) for line in (tmp_path / "responses.jsonl").open()]
@@ -514,10 +514,10 @@ def test_judge_skips_replies_with_no_reasoning(tmp_path):
 
 def test_judge_unwraps_a_reply_object(tmp_path):
     """Backends yield Reply, not str. The mock judge returns str, so this is the guard."""
-    from demand_sim.backends import Backend, Reply
-    from demand_sim.config import ModelConfig
-    from demand_sim.judge import judge_run
-    import demand_sim.judge as judge_mod
+    from demand_sim.experiment.backends import Backend, Reply
+    from demand_sim.experiment.config import ModelConfig
+    from demand_sim.judging.judge import judge_run
+    import demand_sim.judging.judge as judge_mod
 
     class ReplyJudge(Backend):
         def generate(self, conversations, seeds):
@@ -567,7 +567,7 @@ def _fake_vllm(monkeypatch, log):
 
 
 def test_thinking_sampling_and_switch_reach_vllm(monkeypatch):
-    from demand_sim import backends
+    from demand_sim.experiment import backends
     log = []
     _fake_vllm(monkeypatch, log)
     cfg = _cfg(model=ModelConfig(name="Qwen/Qwen3-8B", temperature=0.6, top_p=0.95,
@@ -592,7 +592,7 @@ def test_unset_truncation_is_not_sent_to_vllm(monkeypatch):
     vLLM's "disabled" value for top_k has been both 0 and -1 across versions, so
     passing None or a guessed sentinel would silently re-sample every older run.
     """
-    from demand_sim import backends
+    from demand_sim.experiment import backends
     log = []
     _fake_vllm(monkeypatch, log)
     backends.VLLMBackend(_cfg(model=ModelConfig(name="Qwen/Qwen2.5-7B-Instruct"))).generate(
@@ -604,7 +604,7 @@ def test_unset_truncation_is_not_sent_to_vllm(monkeypatch):
 
 def test_config_saved_before_truncation_keys_still_resumes(tmp_path):
     import yaml
-    from demand_sim.run import config_differences
+    from demand_sim.experiment.run import config_differences
     old = tmp_path / "old"
     run(_cfg(n_trials=2), old)
     saved = yaml.safe_load((old / "config.yaml").read_text())
@@ -622,7 +622,7 @@ def _config(name: str) -> ExperimentConfig:
 
 
 def _differing_keys(a: ExperimentConfig, b: ExperimentConfig) -> set[str]:
-    from demand_sim.run import config_differences
+    from demand_sim.experiment.run import config_differences
     return {d.split(":")[0] for d in config_differences(dataclasses.asdict(a),
                                                         dataclasses.asdict(b))}
 
@@ -683,7 +683,7 @@ def test_truncated_scratchpad_does_not_enter_the_history():
     answer, so two sessions out of 2000 inflated their week-6 prompt past
     max_model_len and vLLM rejected the entire 800-call batch.
     """
-    from demand_sim.run import _assistant_message
+    from demand_sim.experiment.run import _assistant_message
     cfg = _cfg(keep_reasoning_in_history=False)
     scratchpad = "x" * 11000
     raw = f"<think>{scratchpad}"          # opened, never closed: cut off by max_tokens
@@ -706,7 +706,7 @@ def test_reply_without_a_scratchpad_still_falls_back_to_raw():
     A model that replies "160" with no scratchpad has empty answer_text for a
     completely different reason, and dropping that would blank its history.
     """
-    from demand_sim.run import _assistant_message
+    from demand_sim.experiment.run import _assistant_message
     parsed = parse_response("160", UNITS)
     msg = _assistant_message(_cfg(keep_reasoning_in_history=False),
                              parsed.raw, parsed.answer_text, parsed.reasoning)
@@ -719,8 +719,8 @@ def test_a_truncated_turn_keeps_later_prompts_small(tmp_path, monkeypatch):
     This is the shape that failed on C3 -- the leak is only visible once a session
     carries a truncated turn into the weeks that follow it.
     """
-    from demand_sim import run as run_mod
-    from demand_sim.backends import Backend, Reply
+    from demand_sim.experiment import run as run_mod
+    from demand_sim.experiment.backends import Backend, Reply
 
     class TruncatingBackend(Backend):
         """Answers normally except in week 2, where it is cut off mid-scratchpad."""
@@ -769,8 +769,8 @@ def test_every_run_matches_its_manifest_config():
 
     import yaml
 
-    from demand_sim.run import config_differences
-    from demand_sim.runs import REASONING, ROLES, load_runs
+    from demand_sim.experiment.run import config_differences
+    from demand_sim.analysis.runs import REASONING, ROLES, load_runs
 
     root = Path(__file__).resolve().parents[1]
     runs = load_runs(root / "results")
@@ -790,7 +790,7 @@ def test_every_run_matches_its_manifest_config():
 
 def test_config_extends_merges_mappings_and_replaces_lists(tmp_path):
     """A child config overrides only what it lists; nested blocks merge, lists replace."""
-    from demand_sim.config import load_yaml
+    from demand_sim.experiment.config import load_yaml
 
     (tmp_path / "base").mkdir()
     (tmp_path / "base" / "b.yaml").write_text(
@@ -810,7 +810,7 @@ def test_decimal_answers_keep_their_fraction_and_round_half_up():
 
 
 def test_judge_report_leaves_out_excluded_replies(tmp_path):
-    from demand_sim.judge import parse_judgement, summarize, verify
+    from demand_sim.judging.judge import parse_judgement, summarize, verify
 
     def record(session_id, quantity, strategy):
         row = {"session_id": session_id, "turn": 1, "setup": "multi_turn",

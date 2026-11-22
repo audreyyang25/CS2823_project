@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from demand_sim.runs import load_runs  # noqa: E402
+from demand_sim.analysis.runs import load_runs  # noqa: E402
 
 
 def step(title: str, *args: str) -> bool:
@@ -31,9 +31,9 @@ def check() -> bool:
     with tempfile.TemporaryDirectory() as tmp:
         out = str(Path(tmp) / "mock")
         ok &= step("mock run (synthetic consumer, eps = -2 low / -0.5 high income)",
-                   "-m", "demand_sim.run", "--config", "configs/gpt-4o-mini-direct.yaml",
+                   "-m", "demand_sim.experiment.run", "--config", "configs/gpt-4o-mini-direct.yaml",
                    "--out", out, "--backend", "mock", "--n-trials", "10")
-        ok &= step("analyze the mock run", "-m", "demand_sim.analyze", out)
+        ok &= step("analyze the mock run", "-m", "demand_sim.analysis.analyze", out)
     return ok
 
 
@@ -43,9 +43,9 @@ def analysis() -> bool:
         if not any((run.path / f).exists() for f in ("responses.jsonl", "reasoning.csv")):
             skipped.append(run.dir)
             continue
-        ok &= step(f"analyze {run.dir}", "-m", "demand_sim.analyze", str(run.path))
+        ok &= step(f"analyze {run.dir}", "-m", "demand_sim.analysis.analyze", str(run.path))
         if (run.path / "judgements.jsonl").exists():
-            ok &= step(f"judge report {run.dir}", "-m", "demand_sim.judge_report",
+            ok &= step(f"judge report {run.dir}", "-m", "demand_sim.judging.judge_report",
                        str(run.path))
     ok &= step("paper figures", "scripts/make_paper_figures.py")
     ok &= step("robustness figures", "scripts/plot_robustness.py")

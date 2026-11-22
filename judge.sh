@@ -72,7 +72,7 @@ for RUN in $RUNS; do
   echo "=================== judging $RUN with $JUDGE ==================="
   # Labels are flushed per row, so a failed run keeps what it judged; carry on and
   # report at the end rather than let set -e end the job.
-  if python3 -m demand_sim.judge "$OUT" --model "$JUDGE" --backend vllm \
+  if python3 -m demand_sim.judging.judge "$OUT" --model "$JUDGE" --backend vllm \
        ${MAX_TOKENS:+--max-tokens "$MAX_TOKENS"} ${LIMIT:+--limit "$LIMIT"}; then
     echo "=== $RUN JUDGED ==="
   else
