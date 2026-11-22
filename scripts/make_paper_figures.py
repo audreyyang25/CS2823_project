@@ -18,7 +18,7 @@ import matplotlib.ticker as mt
 import numpy as np
 import pandas as pd
 
-from demand_sim.analyze import drop_unstated, load, poisson_fit
+from demand_sim.analyze import drop_unstated, excluded_keys, load, poisson_fit
 from demand_sim.runs import load_runs
 from demand_sim.style import GRID, INK, MUTED, PERSONA_COLORS, SERIES_COLORS, clean_axes
 
@@ -76,17 +76,9 @@ def save(fig, name):
     plt.close(fig)
 
 
-def excluded_keys(run):
-    """(session_id, turn) pairs that analyze.drop_unstated removes from this run."""
-    d = load(run.path)
-    kept, _ = drop_unstated(d)
-    k = set(zip(kept.session_id, kept.turn))
-    return {x for x in zip(d.session_id, d.turn) if x not in k}
-
-
 def judged(run):
     out = pd.read_csv(run.path / "judgements.csv")
-    bad = excluded_keys(run)
+    bad = excluded_keys(run.path)
     return out[[x not in bad for x in zip(out.session_id, out.turn)]]
 
 

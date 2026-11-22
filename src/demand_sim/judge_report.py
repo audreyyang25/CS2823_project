@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from .judge import summarize
+from .judge import _excluded, summarize
 
 
 def main() -> None:
@@ -24,7 +24,7 @@ def main() -> None:
     import pandas as pd
 
     path = args.run_dir / args.in_name
-    _, report = summarize(path)
+    _, report = summarize(path, _excluded(args.run_dir))
     (args.run_dir / "judge_report.txt").write_text(report, encoding="utf-8")
     pd.read_json(path, lines=True).to_csv(args.run_dir / "judgements.csv", index=False)
     print(report)

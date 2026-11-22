@@ -807,3 +807,22 @@ def test_decimal_answers_keep_their_fraction_and_round_half_up():
     assert parse_quantity("ANSWER: 37.4") == 37
     assert parse_quantity("I'll buy 12.5 ounces") == 13  # Python's round() would give 12
     assert parse_quantity("ANSWER: 1,000") == 1000
+
+
+def test_judge_report_leaves_out_excluded_replies(tmp_path):
+    from demand_sim.judge import parse_judgement, summarize, verify
+
+    def record(session_id, quantity, strategy):
+        row = {"session_id": session_id, "turn": 1, "setup": "multi_turn",
+               "trajectory": "random", "persona": "low", "price": 6, "quantity": quantity}
+        judged, ok = parse_judgement(json.dumps({"strategies": [strategy],
+                                                 "primary_strategy": strategy}))
+        return {**row, "judge_model": "mock", "judge_parse_ok": ok, **judged,
+                **verify(row, judged)}
+
+    path = tmp_path / "judgements.jsonl"
+    lines = [record("a", 100, "budget_division"), record("b", 50, "arbitrary")]
+    path.write_text("".join(json.dumps(r) + "\n" for r in lines))
+    _, report = summarize(path, exclude={("b", 1)})
+    assert report.startswith("1 of 2 judgements excluded")
+    assert "arbitrary" not in report

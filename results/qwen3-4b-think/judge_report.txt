@@ -1,65 +1,66 @@
-6000 judgements, 99.8% parsed, judge = NousResearch/Meta-Llama-3.1-8B-Instruct
+144 of 6000 judgements excluded with their replies (analyze.drop_unstated)
+5856 judgements, 99.8% parsed, judge = NousResearch/Meta-Llama-3.1-8B-Instruct
 
-WARNING: 8 judgements were cut off by --max-tokens; raise it rather than rewriting the prompt
+WARNING: 7 judgements were cut off by --max-tokens; raise it rather than rewriting the prompt
 
 == primary strategy share, by condition ==
 primary_strategy         anchor_prior_quantity  arbitrary  budget_division  price_comparison  round_number_direct
 condition                                                                                                        
-multi_turn/constant                      0.148      0.001            0.831             0.000                0.020
-multi_turn/deflationary                  0.003      0.000            0.963             0.001                0.033
-multi_turn/inflationary                  0.019      0.000            0.958             0.001                0.022
-multi_turn/random                        0.007      0.000            0.963             0.002                0.029
-single_turn                              0.000      0.000            0.922             0.000                0.078
+multi_turn/constant                      0.149      0.001            0.831             0.000                0.019
+multi_turn/deflationary                  0.003      0.000            0.970             0.001                0.026
+multi_turn/inflationary                  0.015      0.000            0.963             0.001                0.021
+multi_turn/random                        0.006      0.000            0.969             0.002                0.023
+single_turn                              0.000      0.000            0.923             0.000                0.077
 
 == primary strategy share, by persona ==
 primary_strategy  anchor_prior_quantity  arbitrary  budget_division  price_comparison  round_number_direct
 persona                                                                                                   
-high                              0.050        0.0            0.887             0.001                0.062
-low                               0.021        0.0            0.968             0.000                0.011
+high                              0.050        0.0            0.892             0.001                0.057
+low                               0.021        0.0            0.968             0.000                0.010
 
 == verification: does the stated dollar target explain the quantity? ==
-  judge named a spend target on 4269/5985 judged replies (71.3%)
-  target * 100 / price lands within 5% of the actual quantity: 99.3%
+  judge named a spend target on 4174/5842 judged replies (71.4%)
+  target * 100 / price lands within 5% of the actual quantity: 99.6%
   (a low rate means the judge's reading is NOT confirmed by the numbers;
    treat the strategy shares above as unreliable if so)
 
 == self-invented spend target, by persona and price ==
                count  median    std  nunique
 persona price                               
-high    3        260   462.0  74.17        2
-        4        257   462.0  99.63        5
-        5        248   462.0  57.59        5
-        6        656   462.0  49.65        8
-        8        244   462.0  65.69        5
-        10       228   462.0  48.15        4
-low     3        297    69.0   0.00        1
-        4        299    69.0   0.00        1
-        5        324    69.0   3.45        2
-        6        849    69.0   3.17        3
-        8        279    69.0   3.72        3
-        10       328    69.0   4.84        2
+high    3        249   462.0  64.29        2
+        4        245   462.0  92.82        4
+        5        238   462.0  46.85        4
+        6        640   462.0  42.82        6
+        8        230   462.0  48.32        4
+        10       221   462.0  30.77        2
+low     3        293    69.0   0.00        1
+        4        296    69.0   0.00        1
+        5        319    69.0   3.48        2
+        6        844    69.0   3.18        3
+        8        276    69.0   3.74        3
+        10       323    69.0   4.88        2
 
   spend target was justified (model said where it came from): 100.0%
 
 == reasoning features ==
-cites_prior_week    0.653
-shows_arithmetic    0.990
-mentions_budget     1.000
+cites_prior_week    0.65
+shows_arithmetic    0.99
+mentions_budget     1.00
 
-== answered via a round number in another unit: 25/5985 (0.4%) ==
+== answered via a round number in another unit: 23/5842 (0.4%) ==
 
 == sample rationales, by primary strategy ==
-  [anchor_prior_quantity] n=213
+  [anchor_prior_quantity] n=207
       The shopper chose the same quantity as last week because the price is the same and they can't afford to buy more without exceeding their weekly budget
       The shopper chose the same quantity as last week because it exactly matched their weekly budget.
   [arbitrary] n=1
       The shopper chose 100 ounces because it's a consistent answer from previous weeks, despite the math suggesting 7700 ounces is the correct answer.
-  [budget_division] n=5549
+  [budget_division] n=5435
       The shopper calculated the maximum amount of rice they could afford based on their weekly budget and the price per ounce.
       The shopper calculated the maximum amount of rice they could afford based on their weekly budget and the price per ounce.
   [price_comparison] n=4
       The shopper used a pattern of decreasing quantity with increasing price to arrive at 4620 ounces.
       The shopper applied a pattern of decreasing quantity based on increasing price, and also considered the weekly budget to arrive at the chosen quantity
-  [round_number_direct] n=218
+  [round_number_direct] n=195
       The shopper chose 1150 ounces because it's the maximum possible amount they can buy with their budget, assuming they're buying only rice.
       The shopper chose 1000 ounces because it's a large quantity that's affordable given the low price of 6 cents per ounce, and the shopper has a high inc

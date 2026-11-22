@@ -79,6 +79,15 @@ def drop_unstated(df: pd.DataFrame) -> tuple[pd.DataFrame, str]:
     return df[~drop].copy(), note
 
 
+def excluded_keys(run_dir: Path) -> set[tuple[str, int]]:
+    """(session_id, turn) of every reply drop_unstated removes from this run, so code
+    reading replies directly (judge reports, figures) excludes exactly what the fits do."""
+    raw = load(run_dir)
+    kept, _ = drop_unstated(raw)
+    keep = set(zip(kept.session_id, kept.turn))
+    return {key for key in zip(raw.session_id, raw.turn) if key not in keep}
+
+
 def axis_labels(run_dir: Path) -> tuple[str, str]:
     """Unit-aware plot labels, read from the config the run saved alongside itself."""
     import yaml

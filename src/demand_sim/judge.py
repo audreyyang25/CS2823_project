@@ -331,16 +331,24 @@ def judge_run(
     return out_path
 
 
-def summarize(path: Path) -> tuple["object", str]:
-    """Aggregate the labels and write the report that answers the research question."""
+def summarize(path: Path, exclude: set[tuple[str, int]] = frozenset()) -> tuple["object", str]:
+    """Aggregate the labels and write the report that answers the research question.
+
+    `exclude` holds (session_id, turn) pairs the analysis drops (analyze.excluded_keys),
+    so the shares describe the same replies the elasticities do.
+    """
     import pandas as pd
 
     df = pd.read_json(path, lines=True)
+    n_all = len(df)
+    df = df[[key not in exclude for key in zip(df.session_id, df.turn)]]
     ok = df[df.judge_parse_ok].copy()
     ok["condition"] = ok.setup.where(ok.setup == "single_turn",
                                      "multi_turn/" + ok.trajectory)
 
-    lines = [f"{len(df)} judgements, {df.judge_parse_ok.mean():.1%} parsed, "
+    lines = [f"{n_all - len(df)} of {n_all} judgements excluded with their replies "
+             "(analyze.drop_unstated)",
+             f"{len(df)} judgements, {df.judge_parse_ok.mean():.1%} parsed, "
              f"judge = {df.judge_model.iloc[0]}", ""]
     if "judge_hit_token_limit" in df and df.judge_hit_token_limit.any():
         lines += [f"WARNING: {df.judge_hit_token_limit.sum()} judgements were cut off by "
@@ -394,6 +402,17 @@ def summarize(path: Path) -> tuple["object", str]:
     return share, "\n".join(lines)
 
 
+def _excluded(run_dir: Path) -> set[tuple[str, int]]:
+    """Replies the analysis drops, or none (with a note) if the replies cannot be read."""
+    from .analyze import excluded_keys
+
+    try:
+        return excluded_keys(run_dir)
+    except FileNotFoundError as exc:
+        print(f"note: no exclusions applied ({exc})")
+        return set()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -435,7 +454,7 @@ def main() -> None:
               f"pulling with:\n  python -m demand_sim.judge_report {args.run_dir}")
         return
 
-    _, report = summarize(path)
+    _, report = summarize(path, _excluded(args.run_dir))
     (args.run_dir / "judge_report.txt").write_text(report, encoding="utf-8")
     pd.read_json(path, lines=True).to_csv(args.run_dir / "judgements.csv", index=False)
     print("\n" + report)
