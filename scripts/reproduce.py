@@ -47,8 +47,7 @@ def analysis() -> bool:
         if (run.path / "judgements.jsonl").exists():
             ok &= step(f"judge report {run.dir}", "-m", "demand_sim.judging.judge_report",
                        str(run.path))
-    ok &= step("paper figures", "scripts/make_paper_figures.py")
-    ok &= step("robustness figures", "scripts/plot_robustness.py")
+    ok &= step("figures", "-m", "demand_sim.analysis.figures")
     if skipped:
         print(f"\nskipped (replies not committed; outputs kept as they are): "
               f"{', '.join(skipped)}")

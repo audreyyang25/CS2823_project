@@ -1,0 +1,534 @@
+"""Every cross-run figure: the paper's six and the three robustness figures.
+
+    python -m demand_sim.analysis.figures            # -> results/figures/
+    python -m demand_sim.analysis.figures <out_dir>
+
+One function per figure. They read each run's analyze.py and judge outputs, plus
+row-level replies (responses.jsonl, or reasoning.csv where the raw file is not
+committed) with the same exclusions as the fits. results/figures/README.md maps each
+file to its function.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import matplotlib.ticker as mt
+import numpy as np
+import pandas as pd
+from matplotlib.lines import Line2D
+
+from .analyze import drop_unstated, excluded_keys, load, poisson_fit
+from .runs import load_runs
+from .style import (GRID, INK, MUTED, PERSONA_COLORS, REASONING_STYLE, SERIES_COLORS,
+                    STRATEGY_COLORS, TRAJECTORY_COLORS, TRAJECTORY_MARKERS, clean_axes)
+
+RESULTS = Path(__file__).resolve().parents[3] / "results"
+
+# The two figure families were drawn with different base styles; each keeps its own.
+PAPER_RC = {"font.size": 9, "axes.titlesize": 10, "axes.labelsize": 9.5}
+ROBUSTNESS_RC = {"font.size": 9, "font.family": "sans-serif", "axes.edgecolor": MUTED,
+                 "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": INK}
+
+PCOL, TCOL, TMARK = PERSONA_COLORS, TRAJECTORY_COLORS, TRAJECTORY_MARKERS
+TRAJ = ["inflationary", "deflationary", "random", "constant"]
+
+# Paper figures list the arms in results/runs.yaml order, divided between the OpenAI
+# models, the Qwen3 thinking arms and their no-thinking controls.
+ARMS = load_runs(RESULTS)
+LABELS = [f"{r.label} (lead)" if r.role == "lead" else r.label for r in ARMS]
+LEAD_RUN = next(r for r in ARMS if r.role == "lead")
+LEAD = LEAD_RUN.path
+
+
+def _group(run):
+    return run.is_qwen, run.role == "control"
+
+
+DIVIDERS = [k for k in range(1, len(ARMS)) if _group(ARMS[k]) != _group(ARMS[k - 1])]
+
+# Robustness figures put each Qwen3 size's no-think and thinking arms on adjacent rows,
+# then the OpenAI arms from no reasoning to native reasoning.
+REASONING_ORDER = {"none": 0, "prompted": 1, "native": 2}
+
+
+def _row_order(run):
+    size = int(run.size[:-1]) if run.is_qwen else 0
+    return not run.is_qwen, size, REASONING_ORDER[run.reasoning]
+
+
+ROBUSTNESS_ARMS = sorted(ARMS, key=_row_order)  # top to bottom
+PANELS = [
+    ("multi_turn/random", "low", "Multi-turn, random prices\nlow income"),
+    ("multi_turn/random", "high", "Multi-turn, random prices\nhigh income"),
+    ("single_turn", "low", "Single-turn\nlow income"),
+    ("single_turn", "high", "Single-turn\nhigh income"),
+]
+GAP = 0.8  # extra vertical space between the Qwen block and the OpenAI block
+BUDGET = {"low": 69, "high": 462}
+
+
+# ------------------------------------------------------------------ shared helpers
+def style(ax, xlabel="", ylabel="", grid="y"):
+    clean_axes(ax, grid)
+    ax.set_xlabel(xlabel, color=INK)
+    ax.set_ylabel(ylabel, color=INK)
+
+
+def ptitle(ax, text):
+    ax.set_title(text, loc="left", color=INK, fontsize=10)
+
+
+def mean_ci(v):
+    v = np.asarray(v, float)
+    m, se = v.mean(), v.std(ddof=1) / np.sqrt(len(v))
+    return m, m - 1.96 * se, m + 1.96 * se
+
+
+def logy(ax):
+    ax.set_yscale("log")
+    ax.yaxis.set_major_formatter(mt.FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.yaxis.set_minor_formatter(mt.NullFormatter())
+
+
+def save(fig, out: Path, name: str, dpi: int = 220):
+    fig.savefig(out / f"{name}.png", dpi=dpi, bbox_inches="tight")
+    plt.close(fig)
+
+
+def judged(run):
+    """A run's judge labels, minus the replies the analysis excludes."""
+    out = pd.read_csv(run.path / "judgements.csv")
+    bad = excluded_keys(run.path)
+    return out[[x not in bad for x in zip(out.session_id, out.turn)]]
+
+
+def lead_multi_turn():
+    lead, _ = drop_unstated(load(LEAD))
+    ok = lead[lead.parse_ok & lead.quantity.notna()]
+    return ok[ok.setup == "multi_turn"].copy()
+
+
+def h2(run):
+    """Deflationary-vs-inflationary (coef, se, p) per persona, from the run's tests.txt."""
+    txt = (run.path / "tests.txt").read_text(encoding="utf8")
+    out = {}
+    for sec in re.split(r"\n(?===)", txt):
+        if sec.strip().startswith("== H2"):
+            who = re.search(r"\[(\w+)\]", sec).group(1)
+            m = re.search(r"deflationary\]\s+(\S+)\s+(\S+)\s+(\S+)", sec)
+            out[who] = tuple(float(x) for x in m.groups())
+    return out
+
+
+# ------------------------------------------------------------------ paper figures
+def fig_sensitivity_weekly(out: Path):
+    """Single-turn vs week-by-week elasticity, lead model."""
+    el_lead = pd.read_csv(LEAD / "elasticities.csv")
+    weekly = pd.read_csv(LEAD / "weekly_elasticity.csv")
+    fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.3), sharey=True)
+    for ax, persona in zip(axes, ["low", "high"]):
+        st = el_lead[(el_lead.condition == "single_turn") & (el_lead.persona == persona)].iloc[0]
+        ax.errorbar([0], [st.elasticity], yerr=[[st.elasticity - st.ci_low], [st.ci_high - st.elasticity]],
+                    fmt="s", color=MUTED, markersize=6, capsize=3, zorder=3)
+        ax.axvspan(-0.45, 0.45, color=GRID, alpha=0.5, zorder=0, linewidth=0)
+        w = weekly[weekly.persona == persona].sort_values("turn")
+        c = PCOL[persona]
+        ax.fill_between(w.turn, w.ci_low, w.ci_high, color=c, alpha=0.15, linewidth=0, zorder=2)
+        ax.plot(w.turn, w.elasticity, color=c, marker="o", linewidth=2, markersize=6,
+                markeredgecolor="white", markeredgewidth=1.2, zorder=3)
+        ax.axhline(0, color=MUTED, linewidth=0.9)
+        ax.axhline(-1, color=MUTED, linewidth=0.9, linestyle="--")
+        ax.set_xticks(range(0, 7), ["single\nturn"] + [f"wk {t}" for t in range(1, 7)])
+        ax.set_xlim(-0.6, 6.4)
+        style(ax, "", "price elasticity ε" if persona == "low" else "")
+        ptitle(ax, f"{persona} income")
+    save(fig, out, "fig_sensitivity_weekly")
+
+
+def fig_path_ratio(out: Path):
+    """Quantity relative to the fitted demand curve, by week and path, lead model."""
+    mtd = lead_multi_turn()
+    fig, axes = plt.subplots(2, 2, figsize=(9.2, 4.6), sharex=True, sharey="row",
+                             gridspec_kw={"height_ratios": [1, 2.4]})
+    for j, persona in enumerate(["low", "high"]):
+        top, bot = axes[0, j], axes[1, j]
+        g = mtd[mtd.persona == persona].copy()
+        fitd = g[g.trajectory.isin(["inflationary", "deflationary", "random"])]
+        fit = poisson_fit("quantity ~ np.log(price)", fitd).params
+        a, eps = fit["Intercept"], fit["np.log(price)"]
+        g["ratio"] = g.quantity / np.exp(a + eps * np.log(g.price))
+        for traj in TRAJ:
+            h = g[g.trajectory == traj]
+            ls = "--" if traj == "constant" else "-"
+            if traj != "random":
+                p = h.groupby("turn").price.first()
+                top.plot(p.index, p.values, color=TCOL[traj], marker=TMARK[traj], markersize=3.5,
+                         linewidth=1.4, linestyle=ls)
+            rows = [(t, *mean_ci(s.ratio)) for t, s in h.groupby("turn")]
+            t, m, lo, hi = map(np.array, zip(*rows))
+            bot.fill_between(t, lo, hi, color=TCOL[traj], alpha=0.13, linewidth=0, zorder=2)
+            bot.plot(t, m, color=TCOL[traj], marker=TMARK[traj], linestyle=ls, markersize=5.5,
+                     linewidth=1.9, markeredgecolor="white", markeredgewidth=1.1, label=traj, zorder=3)
+        bot.axhline(1, color=MUTED, linewidth=0.9)
+        style(top, ylabel="price (¢/oz)")
+        top.set_yticks([3, 6, 10])
+        ptitle(top, f"{persona} income")
+        style(bot, "week", r"$q \,/\, \hat q(P)$  (log)" if persona == "low" else "")
+        logy(bot)
+        bot.set_xticks(range(1, 7), [f"wk {t}" for t in range(1, 7)])
+        bot.set_xlim(0.7, 6.3)
+        bot.set_yticks([0.25, 0.5, 1, 2, 4])
+        bot.yaxis.set_major_formatter(mt.FuncFormatter(lambda v, _: f"{v:g}×"))
+    axes[1, 1].legend(frameon=False, fontsize=8, loc="lower right")
+    fig.align_ylabels(axes[:, 0])
+    save(fig, out, "fig_path_ratio")
+
+
+def fig_path_premium(out: Path):
+    """Deflationary premium at identical prices, every arm."""
+    fig, ax = plt.subplots(figsize=(6.2, 3.9))
+    ys = np.arange(len(ARMS))[::-1].astype(float)
+    for k, run in enumerate(ARMS):
+        res = h2(run)
+        for persona, off in [("low", 0.15), ("high", -0.15)]:
+            coef, se, p = res[persona]
+            lo, hi = np.exp(coef - 1.96 * se), np.exp(coef + 1.96 * se)
+            y = ys[k] + off
+            ax.plot([lo, hi], [y, y], color=PCOL[persona], linewidth=1.6, zorder=2)
+            ax.plot(np.exp(coef), y, "o", color=PCOL[persona], markersize=5.5,
+                    markeredgecolor="white", markeredgewidth=1, zorder=3,
+                    label=f"{persona} income" if k == 0 else None)
+    ax.axvline(1, color=MUTED, linewidth=0.9)
+    ax.set_xscale("log")
+    ax.set_xticks([0.5, 1, 2, 4, 8, 16], ["0.5×", "1×", "2×", "4×", "8×", "16×"])
+    ax.xaxis.set_minor_formatter(mt.NullFormatter())
+    ax.set_yticks(ys, LABELS)
+    for lbl, run in zip(ax.get_yticklabels(), ARMS):
+        lbl.set_color(INK if run.reasoning != "none" else MUTED)
+    for yb in [ys[k - 1] - 0.5 for k in DIVIDERS]:
+        ax.axhline(yb, color=GRID, linewidth=0.8)
+    ax.axhspan(ys[0] - 0.5, ys[0] + 0.5, color=GRID, alpha=0.45, zorder=0, linewidth=0)
+    style(ax, "deflationary ÷ inflationary quantity at the same price (log)", "", grid="x")
+    ax.legend(frameon=False, fontsize=8, loc="upper right", bbox_to_anchor=(1.0, 0.93))
+    save(fig, out, "fig_path_premium")
+
+
+def fig_persona(out: Path):
+    """Persona fidelity: elasticity by persona, and quantity levels, every arm."""
+    fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.9), sharey=True,
+                             gridspec_kw={"width_ratios": [1, 1, 1.05]})
+    y = np.arange(len(ARMS))[::-1].astype(float)
+    h = 0.36
+    for ax, cond, ttl in [(axes[0], "single_turn", "(a) elasticity, single-turn"),
+                          (axes[1], "multi_turn/random", "(b) elasticity, multi-turn random")]:
+        for k, run in enumerate(ARMS):
+            e = pd.read_csv(run.path / "elasticities.csv")
+            for persona, off in [("low", h / 2), ("high", -h / 2)]:
+                r = e[(e.condition == cond) & (e.persona == persona)].iloc[0]
+                ax.barh(y[k] + off, r.elasticity, height=h, color=PCOL[persona], alpha=0.85,
+                        zorder=2, label=f"{persona} income" if k == 0 else None)
+                ax.plot([r.ci_low, r.ci_high], [y[k] + off] * 2, color=INK, linewidth=0.9, zorder=3)
+        ax.axvline(0, color=MUTED, linewidth=0.9)
+        ax.axvline(-1, color=MUTED, linewidth=0.9, linestyle="--")
+        ax.set_xlim(-2.6, 0.9)
+        style(ax, "price elasticity ε", "", grid="x")
+        ptitle(ax, ttl)
+    axes[0].set_yticks(y, LABELS)
+    axes[0].legend(frameon=False, fontsize=8, loc="lower left")
+    ax = axes[2]
+    for k, run in enumerate(ARMS):
+        s = pd.read_csv(run.path / "summary.csv")
+        c = s[s.condition == "multi_turn/constant"]
+        q = {p: c[c.persona == p].mean_q.mean() for p in ("low", "high")}
+        for persona, off in [("low", h / 2), ("high", -h / 2)]:
+            ax.barh(y[k] + off, q[persona], height=h, color=PCOL[persona], alpha=0.85, zorder=2)
+        ax.text(max(q.values()) * 1.15, y[k], f"{q['high'] / q['low']:.1f}×", va="center",
+                fontsize=7.5, color=INK)
+    ax.set_xscale("log")
+    ax.xaxis.set_major_formatter(mt.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_xlim(10, 3e5)
+    ax.axvline(16 * 6.67, color="none")
+    style(ax, "mean quantity at 6¢/oz, constant path (oz, log)", "", grid="x")
+    ptitle(ax, "(c) quantity level; label = high ÷ low")
+    for a_ in axes:
+        for yb in [y[k - 1] - 0.5 for k in DIVIDERS]:
+            a_.axhline(yb, color=GRID, linewidth=0.8)
+        a_.axhspan(y[0] - 0.5, y[0] + 0.5, color=GRID, alpha=0.45, zorder=0, linewidth=0)
+    fig.tight_layout(w_pad=1.2)
+    save(fig, out, "fig_persona")
+
+
+def fig_transition(out: Path):
+    """Week-to-week (transition) elasticity by path, lead model."""
+    trans = pd.read_csv(LEAD / "transition_elasticity.csv")
+    fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.3), sharey=True)
+    for ax, persona in zip(axes, ["low", "high"]):
+        for k, traj in enumerate(["inflationary", "deflationary", "random"]):
+            g = trans[(trans.persona == persona) & (trans.trajectory == traj)].sort_values("turn")
+            x = g.turn + (k - 1) * 0.08
+            ax.errorbar(x, g.elasticity, yerr=[g.elasticity - g.ci_low, g.ci_high - g.elasticity],
+                        color=TCOL[traj], marker=TMARK[traj], markersize=5.5, linewidth=1.8,
+                        capsize=0, elinewidth=1, markeredgecolor="white", markeredgewidth=1,
+                        label=traj, zorder=3)
+        ax.axhline(0, color=MUTED, linewidth=0.9)
+        ax.axhline(-1, color=MUTED, linewidth=0.9, linestyle="--")
+        steps = sorted(trans.turn.unique())
+        ax.set_xticks(steps, [f"{s - 1}→{s}" for s in steps])
+        style(ax, "week-to-week step", "transition elasticity" if persona == "low" else "")
+        ptitle(ax, f"{persona} income")
+    axes[1].legend(frameon=False, fontsize=8, loc="lower right")
+    save(fig, out, "fig_transition")
+
+
+MECHANISM_CONDITIONS = {"single": "single_turn", "random": "multi_turn/random",
+                        "inflationary": "multi_turn/inflationary",
+                        "deflationary": "multi_turn/deflationary"}
+
+
+def target_slope(d):
+    x, y = np.log(d.price.to_numpy(float)), np.log(d.spend_target_usd.to_numpy(float))
+    return np.polyfit(x, y, 1)[0]
+
+
+def fig_mechanism(out: Path):
+    """(a) the lead model's strategies by condition; (b) elasticity implied by the stated
+    spending target against the measured one, every judged arm. Also writes
+    mechanism_points.csv and prints the agreement."""
+    judged_arms = [r for r in ARMS if (r.path / "judgements.csv").exists()]
+    markers = ["o", "s", "D", "^", "v"]
+    fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.9), gridspec_kw={"width_ratios": [1.15, 1]})
+    ax = axes[0]
+    j = judged(LEAD_RUN)
+    j = j[j.judge_parse_ok == True]
+    j["cond"] = np.where(j.setup == "single_turn", "single-turn", j.trajectory)
+    order = ["single-turn", "random", "inflationary", "deflationary", "constant"]
+    strat = [(key, label, STRATEGY_COLORS[key]) for key, label in [
+        ("budget_division", "budget division"),
+        ("round_number_direct", "round number"),
+        ("round_number_converted", "round number, other unit"),
+        ("anchor_prior_quantity", "repeat prior quantity")]]
+    share = pd.crosstab(j.cond, j.primary_strategy, normalize="index").reindex(order)
+    left = np.zeros(len(order))
+    yy = np.arange(len(order))[::-1]
+    for key, lab, col in strat:
+        v = share.get(key, pd.Series(0, index=order)).to_numpy() * 100
+        ax.barh(yy, v, left=left, color=col, height=0.62, label=lab, zorder=2)
+        for yi, (l, w) in enumerate(zip(left, v)):
+            if w >= 9:
+                ax.text(l + w / 2, yy[yi], f"{w:.0f}", ha="center", va="center", fontsize=7.5,
+                        color=INK if key == "round_number_converted" else "white")
+        left += v
+    ax.barh(yy, 100 - left, left=left, color=GRID, height=0.62, label="other", zorder=2)
+    ax.set_yticks(yy, order)
+    ax.set_xlim(0, 100)
+    style(ax, "share of gpt-5-mini replies (%)", "", grid=None)
+    ptitle(ax, "(a) primary strategy, by condition")
+    ax.legend(frameon=False, fontsize=7.5, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.18))
+
+    ax = axes[1]
+    pts = []
+    for run, col, mk in zip(judged_arms, SERIES_COLORS, markers):
+        name = run.label
+        jj = judged(run)
+        jj = jj[(jj.judge_parse_ok == True) & (jj.spend_target_usd > 0)]
+        el = pd.read_csv(run.path / "elasticities.csv")
+        for cname, cond in MECHANISM_CONDITIONS.items():
+            for persona in ("low", "high"):
+                sub = jj[(jj.persona == persona) & ((jj.setup == "single_turn") if cname == "single"
+                                                    else (jj.trajectory == cname))]
+                r = el[(el.condition == cond) & (el.persona == persona)].iloc[0]
+                pts.append((name, cname, persona, r.elasticity, target_slope(sub) - 1))
+        p = pd.DataFrame([q for q in pts if q[0] == name], columns=["arm", "c", "p", "eps", "pred"])
+        ax.scatter(p.eps, p.pred, color=col, marker=mk, s=30, edgecolor="white", linewidth=0.7,
+                   label=name, zorder=3)
+    points = pd.DataFrame(pts, columns=["arm", "c", "p", "eps", "pred"])
+    points.to_csv(out / "mechanism_points.csv", index=False)
+    lim = (-2.4, -0.2)
+    ax.plot(lim, lim, color=MUTED, linewidth=0.9, linestyle="--", zorder=1)
+    ax.set_xlim(*lim)
+    ax.set_ylim(*lim)
+    ax.set_aspect("equal")
+    style(ax, "measured elasticity ε (Poisson GLM)", "stated-target slope − 1", grid="both")
+    ptitle(ax, "(b) elasticity implied by the stated budget")
+    ax.legend(frameon=False, fontsize=7.5, loc="upper left", bbox_to_anchor=(1.02, 1.0))
+    fig.tight_layout(w_pad=2)
+    save(fig, out, "fig_mechanism")
+    inr = points[(points.eps > lim[0]) & (points.eps < lim[1])]
+    print("mechanism r =", np.corrcoef(points.eps, points.pred)[0, 1].round(3),
+          "| in range r =", np.corrcoef(inr.eps, inr.pred)[0, 1].round(3),
+          "n=", len(points), len(inr),
+          "| median |diff| =", (points.eps - points.pred).abs().median().round(3))
+    print(points[(points.eps <= lim[0]) | (points.eps >= lim[1])].round(2).to_string())
+
+
+# ------------------------------------------------------------------ robustness figures
+def robustness_elasticity(out: Path):
+    """Elasticity with 95% CI for every arm, one panel per condition x persona, plus the
+    same numbers as a table (robustness_elasticity.csv)."""
+    frames = []
+    for i, run in enumerate(ROBUSTNESS_ARMS):
+        e = pd.read_csv(run.path / "elasticities.csv")
+        e["arm"], e["mode"], e["order"] = run.label, run.reasoning, i
+        frames.append(e)
+    df = pd.concat(frames, ignore_index=True)
+    ys, y = [], 0.0
+    for i, run in enumerate(ROBUSTNESS_ARMS):
+        if i and run.is_qwen != ROBUSTNESS_ARMS[i - 1].is_qwen:
+            y += GAP
+        ys.append(y)
+        y += 1
+
+    fig, axes = plt.subplots(1, len(PANELS), figsize=(11.5, 4.4), sharey=True)
+    for ax, (cond, persona, title) in zip(axes, PANELS):
+        sub = df[(df.condition == cond) & (df.persona == persona)]
+        ax.axvline(-1, color=MUTED, lw=1, ls=(0, (4, 3)), zorder=1)
+        ax.axvline(0, color=GRID, lw=1, zorder=0)
+        for _, r in sub.iterrows():
+            st = REASONING_STYLE[r["mode"]]
+            yr = ys[int(r["order"])]
+            ax.plot([r.ci_low, r.ci_high], [yr, yr], color=st["color"], lw=2,
+                    solid_capstyle="round", zorder=2)
+            ax.plot(r.elasticity, yr, marker=st["marker"], color=st["color"], ms=6,
+                    mec="white", mew=1.2, ls="none", zorder=3)
+        ax.set_title(title, fontsize=9, color=INK, loc="left")
+        ax.set_xlim(-3.6, 1.4)
+        ax.set_xticks([-3, -2, -1, 0, 1])
+        ax.grid(axis="x", color=GRID, lw=0.6, zorder=0)
+        for side in ("top", "right", "left"):
+            ax.spines[side].set_visible(False)
+        ax.tick_params(axis="y", length=0)
+        ax.set_xlabel("Price elasticity ε")
+    axes[0].set_yticks(ys)
+    axes[0].set_yticklabels([r.label for r in ROBUSTNESS_ARMS])
+    axes[0].set_ylim(max(ys) + 0.7, -0.7)  # first arm on top
+    handles = [Line2D([0], [0], color=s["color"], marker=s["marker"], lw=2, ms=6,
+                      mec="white", label=s["label"]) for s in REASONING_STYLE.values()]
+    handles.append(Line2D([0], [0], color=MUTED, lw=1, ls=(0, (4, 3)),
+                          label="ε = −1 (constant expenditure)"))
+    fig.legend(handles=handles, loc="lower center", ncol=4, frameon=False,
+               bbox_to_anchor=(0.5, -0.01))
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    save(fig, out, "robustness_elasticity", dpi=200)
+
+    # The same numbers as a table, for the text and for readers who can't use the figure.
+    tab = df[df.apply(lambda r: (r.condition, r.persona) in {(c, p) for c, p, _ in PANELS}, axis=1)]
+    tab = tab.assign(cell=tab.apply(
+        lambda r: f"{r.elasticity:+.2f} [{r.ci_low:+.2f}, {r.ci_high:+.2f}]", axis=1))
+    wide = tab.pivot_table(index=["order", "arm", "mode"], columns=["condition", "persona"],
+                           values="cell", aggfunc="first").droplevel("order")
+    wide.to_csv(out / "robustness_elasticity.csv")
+
+
+def median_spend(run) -> pd.DataFrame:
+    r, _ = drop_unstated(load(run.path))
+    r = r[(r.setup == "multi_turn") & (r.trajectory == "random") & r.quantity.notna()]
+    r = r.assign(spend=r.quantity * r.price / 100.0)
+    return r.groupby(["persona", "price"]).spend.median().reset_index()
+
+
+def spend_vs_price(out: Path):
+    """Median weekly spending against price, random path. A flat line is unit elasticity
+    by construction. Needs every arm's replies, including the Qwen3 no-thinking ones."""
+    qwen = [r for r in ARMS if r.is_qwen]
+    openai = [r for r in ROBUSTNESS_ARMS if not r.is_qwen]
+    groups = [("Qwen3, no thinking", [(r.size, r) for r in qwen if r.role == "control"]),
+              ("Qwen3, thinking", [(r.size, r) for r in qwen if r.role != "control"]),
+              ("OpenAI", [(r.label.removeprefix("gpt-"), r) for r in openai])]
+    spend = {r.dir: median_spend(r) for _, members in groups for _, r in members}
+    markers = ["o", "s", "D"]
+    fig, axes = plt.subplots(2, 3, figsize=(10, 5.6), sharex=True)
+    for col, (gtitle, members) in enumerate(groups):
+        for i, (label, run) in enumerate(members):
+            m = spend[run.dir]
+            for row, persona in enumerate(("low", "high")):
+                ax = axes[row, col]
+                d = m[m.persona == persona]
+                ax.plot(d.price, d.spend, color=SERIES_COLORS[i], marker=markers[i], lw=2, ms=6,
+                        mec="white", mew=1.2, label=label, zorder=3)
+        for row, persona in enumerate(("low", "high")):
+            ax = axes[row, col]
+            ax.axhline(BUDGET[persona], color=MUTED, lw=1, ls=(0, (4, 3)), zorder=1)
+            ax.set_yscale("log")
+            ax.grid(axis="y", color=GRID, lw=0.6, which="both", zorder=0)
+            for side in ("top", "right"):
+                ax.spines[side].set_visible(False)
+            if row == 0:
+                ax.set_title(gtitle, fontsize=9, color=INK, loc="left", pad=22)
+                ax.legend(frameon=False, fontsize=8, loc="lower left", ncol=3,
+                          bbox_to_anchor=(0, 1.0), borderaxespad=0.2, handlelength=1.6,
+                          columnspacing=1.0)
+            if col == 0:
+                ax.set_ylabel(f"{persona} income\nmedian weekly spend ($)")
+            if row == 1:
+                ax.set_xlabel("Price (¢/oz)")
+            ax.set_xticks([3, 4, 5, 6, 8, 10])
+    for row, persona in enumerate(("low", "high")):
+        lo = min(a.get_ylim()[0] for a in axes[row])
+        hi = max(a.get_ylim()[1] for a in axes[row])
+        ticks = [1, 3, 10, 30, 69] if persona == "low" else [3, 10, 30, 100, 462]
+        for a in axes[row]:
+            a.set_ylim(lo, hi)
+            a.set_yticks([t for t in ticks if lo <= t <= hi])
+            a.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"${v:g}"))
+            a.yaxis.set_minor_formatter(plt.NullFormatter())
+        axes[row, 2].annotate(f"${BUDGET[persona]} grocery budget", xy=(10, BUDGET[persona]),
+                              xytext=(0, 3), textcoords="offset points", ha="right",
+                              va="bottom", fontsize=7.5, color=MUTED)
+    fig.tight_layout()
+    save(fig, out, "spend_vs_price", dpi=200)
+
+
+def weekly_elasticity_thinking(out: Path, persona: str = "low"):
+    """Week-by-week elasticity on the random path, Qwen3 thinking vs no thinking."""
+    thinking = [r for r in ROBUSTNESS_ARMS if r.is_qwen and r.reasoning == "native"]
+    controls = {r.model: r for r in ROBUSTNESS_ARMS if r.is_qwen and r.role == "control"}
+    fig, axes = plt.subplots(1, len(thinking), figsize=(10, 3.2), sharey=True)
+    for ax, think in zip(axes, thinking):
+        for mode, run in (("none", controls[think.model]), ("native", think)):
+            st = REASONING_STYLE[mode]
+            w = pd.read_csv(run.path / "weekly_elasticity.csv")
+            w = w[w.persona == persona]
+            off = -0.08 if mode == "none" else 0.08
+            ax.fill_between(w.turn + off, w.ci_low, w.ci_high, color=st["color"], alpha=0.15, lw=0)
+            ax.plot(w.turn + off, w.elasticity, color=st["color"], marker=st["marker"], lw=2,
+                    ms=6, mec="white", mew=1.2,
+                    label="No thinking" if mode == "none" else "Thinking")
+        ax.axhline(-1, color=MUTED, lw=1, ls=(0, (4, 3)))
+        ax.axhline(0, color=GRID, lw=1)
+        ax.set_title(f"Qwen3-{think.size}", fontsize=9, color=INK, loc="left")
+        ax.set_xticks(range(1, 7))
+        ax.set_xlabel("Week")
+        ax.grid(axis="y", color=GRID, lw=0.6)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+    axes[0].set_ylabel(f"Elasticity ε (week t)\n{persona} income, random prices")
+    axes[0].legend(frameon=False, fontsize=8, loc="lower left")
+    fig.tight_layout()
+    save(fig, out, "weekly_elasticity_thinking", dpi=200)
+
+
+PAPER_FIGURES = [fig_sensitivity_weekly, fig_path_ratio, fig_path_premium, fig_persona,
+                 fig_transition, fig_mechanism]
+ROBUSTNESS_FIGURES = [robustness_elasticity, spend_vs_price, weekly_elasticity_thinking]
+
+
+def main(out: Path = RESULTS / "figures") -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    for figures, rc in [(PAPER_FIGURES, PAPER_RC), (ROBUSTNESS_FIGURES, ROBUSTNESS_RC)]:
+        for draw in figures:
+            with plt.rc_context(rc):
+                try:
+                    draw(out)
+                except FileNotFoundError as exc:  # a run whose replies are not committed
+                    print(f"skipped {draw.__name__}: {exc}")
+    print("figures in", out)
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 else RESULTS / "figures")

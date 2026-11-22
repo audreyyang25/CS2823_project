@@ -22,9 +22,9 @@ configs/                  one YAML per model arm; configs/<name>.yaml writes res
   smoke/                  cheap shakeouts, run before a full arm
 src/demand_sim/
   experiment/             config, prompts, price paths, model backends, run the grid
-  analysis/               analyze a run; the run list (runs.py) and shared plot style
+  analysis/               analyze a run; every cross-run figure; the run list and plot style
   judging/                the LLM judge over the reasoning, and its report
-scripts/                  cross-run figures, and reproduce.py
+scripts/                  reproduce.py: check the pipeline, rebuild every result
 results/
   runs.yaml               every run: model, role, C3 job (checked against configs by a test)
   <name>/                 one run: replies, analysis outputs, judge labels
