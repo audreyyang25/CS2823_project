@@ -125,7 +125,7 @@ the next job of that config resume from it.
 ```bash
 python scripts/stage_judge.py <name> ...   # rebuilds Qwen3 inputs from reasoning.csv
 c3 deploy -f --storage=legacy              # with `script: judge.sh` in .c3
-c3 pull <job-id>                           # then copy judgements.jsonl into results/<name>/
+c3 pull <job-id>                           # then copy judgements.jsonl into results/<name>/judge/
 python -m demand_sim.judging.judge_report results/<name>
 ```
 
@@ -133,16 +133,35 @@ Delete `c3_judge/` once the pass is pulled; a test fails if it is ever committed
 
 ## Outputs of one run (`results/<name>/`)
 
-- `config.yaml`: the config the run used, as resolved at the time.
-- `responses.jsonl`: one row per reply with price, parsed `quantity`, `reasoning`,
-  `answer_text`, the raw reply, parse flags and token counts. Rows are in completion order;
-  key on `session_id` + `turn`. Not committed for the Qwen3 runs.
-- `transcripts.jsonl`: one line per conversation, holding exactly the messages the model saw.
-- From `analyze`: `summary.csv`, `elasticities.csv`, `arc_elasticities.csv`, `tests.txt`,
-  `first_exposure.txt`, week-by-week `weekly_elasticity.*` and `transition_elasticity.*`,
-  `elasticity_dynamics.txt`, and the `demand_curves*.png` plots. Reasoning runs also get
-  `reasoning.csv` (every scratchpad) and `reasoning_quality.csv`.
-- From the judge: `judgements.jsonl`, `judgements.csv`, `judge_report.txt`.
+The run itself sits at the top; everything derived from it is grouped by topic
+(`src/demand_sim/layout.py` holds the map, and new runs follow it automatically).
+
+```
+config.yaml           the settings the run used, as resolved at the time
+responses.jsonl       one row per reply: price, parsed quantity, reasoning, the raw reply,
+                      parse flags, token counts (key on session_id + turn; not committed
+                      for the Qwen3 runs)
+transcripts.jsonl     one line per conversation: exactly the messages the model saw
+demand/               what was bought
+  summary.csv           mean, spread and count per condition x persona x price; parse rate
+  demand_curves*.png    demand curves: raw, minus the constant-path level, ratio to it;
+                        shared or own y-axis per persona
+elasticity/           how purchases respond to price
+  elasticities.csv      eps per condition x persona, all weeks and weeks 2-6
+  arc_elasticities.csv  eps between adjacent prices
+  tests.txt             single vs multi-turn (H1), path premium and win rates (H2),
+                        drift at a constant price, persona difference (H3)
+  first_exposure.txt    week 1 only: quantities and elasticity by starting price
+  weekly_elasticity.*   eps for each week, random path
+  transition_elasticity.*   eps for each week-to-week step
+  elasticity_dynamics.txt   tests on the weekly numbers (equal weeks, trend, last week's price)
+reasoning/            runs whose replies carry reasoning
+  reasoning.csv         every reply with its reasoning text
+  reasoning_quality.csv share with reasoning, its length, how often it was cut off
+judge/                the LLM judge's reading of the reasoning
+  judgements.jsonl      one label per reply (judgements.csv: the same as a table)
+  judge_report.txt      strategy shares and how often the stated budget explains the quantity
+```
 
 ## How the analysis works
 

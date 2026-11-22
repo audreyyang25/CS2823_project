@@ -30,6 +30,9 @@ README.md covers rerunning the models (OpenAI and C3). Figures are PNG only; nev
 C3 jobs) in the order the paper's figures use; `demand_sim/analysis/runs.py` reads it, and a test
 checks each run's saved `config.yaml` against its config. Shakeouts live in `configs/smoke/`
 and write to the ignored `results/smoke/`, so they can never resume into a real run.
+Inside a run folder the run itself (`config.yaml`, `responses.jsonl`, `transcripts.jsonl`)
+sits at the top and derived outputs go in `demand/`, `elasticity/`, `reasoning/` and
+`judge/`; always get a path from `demand_sim.layout.output()`, never spell it out.
 Configs inherit through `extends:` from `configs/base/`; `python -m demand_sim.experiment.config <file>`
 prints one fully resolved. `configs/README.md` explains each arm's settings.
 

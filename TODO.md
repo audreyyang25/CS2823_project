@@ -16,7 +16,7 @@ The repo was reorganised on 2026-11-22 (configs, results and the package were re
    c3 deploy -f --storage=legacy
    c3 pull <job-id>
    ```
-   Then copy each pulled `judgements.jsonl` into `results/<run>/`, set `.c3` back to
+   Then copy each pulled `judgements.jsonl` into `results/<run>/judge/`, set `.c3` back to
    `script: run.sh`, delete `c3_judge/`, and run `python scripts/reproduce.py analysis`.
    After that: switch panel (a) of `fig_mechanism` and `STRATEGY_COLORS` in
    `analysis/style.py` to the new labels, and update `docs/findings/JUDGE_FINDINGS_*.md`.
