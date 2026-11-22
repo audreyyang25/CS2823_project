@@ -10,6 +10,16 @@ np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn]  0.1432 0.0832 0.
 np.log(price)                                                  -0.9914 0.0146 0.0000
 np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn]  0.0020 0.0196 0.9192
 
+== H1 single vs multi-turn (weeks 2-6) elasticity [high] (interaction < 0 => multi-turn more elastic) ==
+                                                                  coef     se      p
+np.log(price)                                                  -1.0933 0.0363 0.0000
+np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn]  0.1707 0.0990 0.0847
+
+== H1 single vs multi-turn (weeks 2-6) elasticity [low] (interaction < 0 => multi-turn more elastic) ==
+                                                                  coef     se      p
+np.log(price)                                                  -0.9914 0.0146 0.0000
+np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn] -0.0089 0.0146 0.5425
+
 == H2 deflationary vs inflationary at identical prices [high] ==
                                                            coef     se      p
 C(trajectory, Treatment('inflationary'))[T.deflationary] 0.1692 0.1345 0.2086

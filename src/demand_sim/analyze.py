@@ -132,9 +132,24 @@ def summarize(kept: pd.DataFrame, asked: pd.DataFrame) -> pd.DataFrame:
     return out[order + [c for c in out.columns if c not in order]]
 
 
+AFTER_WEEK_1 = " (weeks 2-6)"
+
+
+def with_history_only(ok: pd.DataFrame) -> pd.DataFrame:
+    """Multi-turn rows from week 2 on, condition suffixed AFTER_WEEK_1.
+
+    Week 1 of a multi-turn chat is the single-turn question with no history yet, so
+    an all-weeks estimate blends in one single-turn week; this is the clean contrast.
+    """
+    later = ok[(ok.setup == "multi_turn") & (ok.turn > 1)]
+    return later.assign(condition=later.condition + AFTER_WEEK_1)
+
+
 def elasticities(ok: pd.DataFrame) -> pd.DataFrame:
+    """Per condition and persona, over all weeks and, for multi-turn, weeks 2-6 only."""
     rows = []
-    for (cond, persona), g in ok.groupby(["condition", "persona"]):
+    both = pd.concat([ok, with_history_only(ok)])
+    for (cond, persona), g in both.groupby(["condition", "persona"]):
         if g.price.nunique() < MIN_PRICES or g.quantity.sum() == 0:
             continue  # constant trajectory, or too few price levels to fit a slope
         res = poisson_fit("quantity ~ np.log(price)", g)
@@ -176,11 +191,13 @@ def hypothesis_tests(ok: pd.DataFrame) -> str:
     varying = ok[(ok.setup == "single_turn") | ok.trajectory.isin(["inflationary", "deflationary", "random"])]
 
     # H1: does multi-turn history make demand more price-sensitive than single-turn?
-    for persona, g in varying.groupby("persona"):
-        if g.setup.nunique() == 2 and g.price.nunique() >= 2:
-            res = poisson_fit("quantity ~ np.log(price) * C(setup, Treatment('single_turn'))", g)
-            section(f"H1 single vs multi-turn elasticity [{persona}] "
-                    "(interaction < 0 => multi-turn more elastic)", res, ["log(price)"])
+    # Once over all weeks, once without week 1 (which is itself a single-turn question).
+    for weeks, data in [("", varying), (AFTER_WEEK_1, varying[(varying.turn > 1) | (varying.setup == "single_turn")])]:
+        for persona, g in data.groupby("persona"):
+            if g.setup.nunique() == 2 and g.price.nunique() >= 2:
+                res = poisson_fit("quantity ~ np.log(price) * C(setup, Treatment('single_turn'))", g)
+                section(f"H1 single vs multi-turn{weeks} elasticity [{persona}] "
+                        "(interaction < 0 => multi-turn more elastic)", res, ["log(price)"])
 
     # H2: path dependence. Same prices, different order. Price fixed effects absorb
     # the price level, so the trajectory coefficient is the pure ordering effect.

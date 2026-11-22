@@ -60,7 +60,8 @@ python scripts/reproduce.py analysis
 The Qwen3 runs' raw replies are too large to commit. The thinking arms are rebuilt from
 `reasoning.csv`, which holds every reply. The no-thinking arms (`qwen3-*-direct`) and
 `figures/spend_vs_price.png` are skipped, and their committed outputs are kept. Those
-outputs predate the rule that drops conversations with an unusable reply, which affects
+outputs also lack the weeks 2-6 estimates, and predate the rule that drops conversations
+with an unusable reply, which affects
 `qwen3-4b-direct`: its 4 unparsed multi-turn replies (random path) would drop up to 4
 conversations once the raw replies are available to rerun it.
 
