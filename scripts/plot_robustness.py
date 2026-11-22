@@ -220,5 +220,8 @@ def weekly_figure(persona: str = "low") -> None:
 
 if __name__ == "__main__":
     main()
-    spend_figure()
+    try:
+        spend_figure()
+    except FileNotFoundError as exc:  # the no-thinking arms' replies are not committed
+        print(f"skipped spend_vs_price.png: {exc}")
     weekly_figure()

@@ -41,14 +41,16 @@ def load(run_dir: Path) -> pd.DataFrame:
     """One row per reply. Falls back to reasoning.csv, which holds every row and column
     this module needs when every reply carried reasoning, because the raw replies of the
     thinking runs are too large to commit."""
-    raw = run_dir / "responses.jsonl"
+    raw, sheet = run_dir / "responses.jsonl", run_dir / "reasoning.csv"
     if raw.exists():
         df = pd.read_json(raw, lines=True)
+    elif not sheet.exists():
+        raise FileNotFoundError(f"{raw} is not in the repo (too large to commit)")
     else:
         from .config import ExperimentConfig
         from .run import build_sessions
 
-        df = pd.read_csv(run_dir / "reasoning.csv", keep_default_na=False, na_values=[""])
+        df = pd.read_csv(sheet, keep_default_na=False, na_values=[""])
         cfg = ExperimentConfig.from_yaml(run_dir / "config.yaml")
         expected = sum(len(s.prices) for s in build_sessions(cfg))
         if len(df) != expected:
