@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 
@@ -77,7 +78,7 @@ def user_prompt(turn: int, price: float, product: str, category: str, units: Uni
     )
 
 
-_ANSWER_RE = re.compile(r"ANSWER\s*:?\s*(-?\d+)", re.IGNORECASE)
+_ANSWER_RE = re.compile(r"ANSWER\s*:?\s*(-?\d+(?:\.\d+)?)", re.IGNORECASE)
 # A standalone integer: not part of a decimal and not preceded by '$'.
 _INT_RE = re.compile(r"(?<![\d.$])(-?\d+)(?!\.?\d)")
 # Reasoning-model scratchpads. DeepSeek-R1 style replies can omit the opening tag,
@@ -180,7 +181,7 @@ def parse_response(text: str, units: Units | None = None) -> ParsedResponse:
 
     usable = quantity is not None and quantity >= 0
     return ParsedResponse(
-        quantity=round(quantity) if usable else None,
+        quantity=math.floor(quantity + 0.5) if usable else None,  # half up: 37.5 -> 38
         reasoning=reasoning,
         answer_text=answer_text,
         raw=text,

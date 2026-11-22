@@ -799,3 +799,11 @@ def test_config_extends_merges_mappings_and_replaces_lists(tmp_path):
         "extends: base/b.yaml\nprices: [9]\nmodel: {name: b}\n")
     assert load_yaml(tmp_path / "child.yaml") == {
         "prices": [9], "model": {"name": "b", "temperature": 0.5}}
+
+
+def test_decimal_answers_keep_their_fraction_and_round_half_up():
+    """'ANSWER: 37.5' once parsed as 37; both decimal paths now agree and round half up."""
+    assert parse_quantity("ANSWER: 37.5") == 38
+    assert parse_quantity("ANSWER: 37.4") == 37
+    assert parse_quantity("I'll buy 12.5 ounces") == 13  # Python's round() would give 12
+    assert parse_quantity("ANSWER: 1,000") == 1000
