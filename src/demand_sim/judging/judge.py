@@ -45,16 +45,21 @@ from ..experiment.backends import Backend, as_reply, make_backend
 from ..experiment.config import ExperimentConfig, ModelConfig
 from ..experiment.run import stable_int
 
-# The strategy taxonomy. Derived by reading real scratchpads from
-# results/gpt-4o-mini-cot, not invented a priori -- every label below was
-# observed. `arbitrary` is the residual and is the interesting one: a high rate there
-# means the model is not reasoning toward its number at all, it is just emitting one.
+# The strategy taxonomy, read off real scratchpads rather than invented. First drawn
+# from gpt-4o-mini-cot; revised after checking all five judged arms, where the judge
+# could not tell round numbers in ounces from round numbers in pounds (now one label,
+# with the unit in `quantity_in_other_unit`), and "repeated last week" mixed repeating
+# the quantity with repeating the dollar amount (now two labels). `arbitrary` is the
+# residual: a high rate there would mean the list is missing a strategy.
 STRATEGIES = {
-    "budget_division": "picked a dollar amount to spend, divided by the price",
-    "round_number_converted": "chose a round amount in another unit (e.g. 10 lb, 2 bags) "
-                              "and converted to the answer unit",
-    "round_number_direct": "chose a round number in the answer unit (100, 500, 1000)",
-    "anchor_prior_quantity": "repeated or nudged the quantity it bought in an earlier week",
+    "budget_division": "chose a new dollar amount to spend this week and divided it by "
+                       "the price",
+    "repeat_prior_spend": "kept the dollar amount it spent in an earlier week and "
+                          "recomputed the quantity at this week's price",
+    "repeat_prior_quantity": "bought the same quantity as in an earlier week, or nudged it "
+                             "slightly",
+    "round_number": "chose a round amount (e.g. 100 or 500 ounces, 10 pounds, 2 bags), "
+                    "converting it to ounces if it was in another unit",
     "stockpiling": "bought extra specifically because the price was low",
     "household_need": "reasoned from how much the household actually eats",
     "shelf_life": "reasoned about storage, spoilage or how long it keeps",
@@ -223,7 +228,7 @@ class MockJudge(Backend):
             if dollars:
                 strategy, target = "budget_division", float(dollars[-1])
             elif other:
-                strategy, target = "round_number_converted", None
+                strategy, target = "round_number", None
             else:
                 strategy, target = "arbitrary", None
             replies.append(json.dumps({

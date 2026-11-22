@@ -118,11 +118,13 @@ the next job of that config resume from it.
 `ACTIVE_RUN` in `judge.sh`:
 
 ```bash
-mkdir -p c3_judge && cp -r results/<name> c3_judge/
-c3 deploy -f --storage=legacy        # with `script: judge.sh` in .c3
-c3 pull <job-id>                     # then copy judgements.jsonl into results/<name>/
+python scripts/stage_judge.py <name> ...   # rebuilds Qwen3 inputs from reasoning.csv
+c3 deploy -f --storage=legacy              # with `script: judge.sh` in .c3
+c3 pull <job-id>                           # then copy judgements.jsonl into results/<name>/
 python -m demand_sim.judging.judge_report results/<name>
 ```
+
+Delete `c3_judge/` once the pass is pulled; a test fails if it is ever committed.
 
 ## Outputs of one run (`results/<name>/`)
 

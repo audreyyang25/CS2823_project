@@ -11,8 +11,7 @@ cd "$(dirname "$0")"
 # Runs to judge, as staged under c3_judge/<run>/. Several per job saves re-uploading
 # and re-queueing; each costs only a judge reload (~100 s). Only runs with reasoning
 # can be judged: the -direct arms have none, so every row would be skipped.
-ACTIVE_RUN="qwen3-4b-think qwen3-8b-think qwen3-14b-think"
-#ACTIVE_RUN="gpt-5-mini-think-low"
+ACTIVE_RUN="gpt-5-mini-think-low gpt-4o-mini-cot qwen3-4b-think qwen3-8b-think qwen3-14b-think"
 # An ungated mirror of meta-llama/Llama-3.1-8B-Instruct (identical shards), so no
 # HF_TOKEN has to be uploaded. 70B models do not fit the 80 GB single-GPU ceiling.
 ACTIVE_JUDGE="NousResearch/Meta-Llama-3.1-8B-Instruct"
@@ -23,7 +22,7 @@ ACTIVE_LIMIT=""
 ACTIVE_MAX_TOKENS="900"
 
 # The input travels up with the repo, because .c3ignore excludes results/:
-#   mkdir -p c3_judge && cp -r results/<run> c3_judge/
+#   python scripts/stage_judge.py <run> ...
 # Only responses.jsonl and config.yaml are read; a staged judgements.jsonl resumes a pass.
 RUNS="${RUN:-$ACTIVE_RUN}"
 JUDGE="${JUDGE:-$ACTIVE_JUDGE}"
@@ -40,7 +39,7 @@ echo "judge max_tokens: ${MAX_TOKENS:-400 (judge.py default)}"
 for RUN in $RUNS; do
   if [[ ! -f "c3_judge/$RUN/responses.jsonl" ]]; then
     echo "ERROR: no c3_judge/$RUN/responses.jsonl in the upload." >&2
-    echo "       Stage it first:  mkdir -p c3_judge && cp -r results/$RUN c3_judge/" >&2
+    echo "       Stage it first:  python scripts/stage_judge.py $RUN" >&2
     exit 1
   fi
 done

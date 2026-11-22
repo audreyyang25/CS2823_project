@@ -746,8 +746,9 @@ def test_a_truncated_turn_keeps_later_prompts_small(tmp_path, monkeypatch):
     assert worst < 4000, f"a truncated week leaked into the history: {worst} chars"
 
 
-def test_c3_resume_is_never_committed():
-    """A tracked c3_resume/ makes the next C3 job of that config resume from stale rows."""
+def test_c3_staging_folders_are_never_committed():
+    """A tracked c3_resume/ makes the next C3 job of that config resume from stale rows;
+    c3_judge/ is ~90 MB of staged copies. Both are uploaded to C3, so neither is ignored."""
     import shutil
     import subprocess
     from pathlib import Path
@@ -757,9 +758,9 @@ def test_c3_resume_is_never_committed():
     root = Path(__file__).resolve().parents[1]
     if not shutil.which("git") or not (root / ".git").exists():
         pytest.skip("not a git checkout")
-    tracked = subprocess.run(["git", "ls-files", "c3_resume"], cwd=root,
+    tracked = subprocess.run(["git", "ls-files", "c3_resume", "c3_judge"], cwd=root,
                              capture_output=True, text=True, check=True).stdout
-    assert not tracked, f"untrack it: git rm --cached -r c3_resume\n{tracked}"
+    assert not tracked, f"untrack it: git rm --cached -r c3_resume c3_judge\n{tracked}"
 
 
 def test_every_run_matches_its_manifest_config():
