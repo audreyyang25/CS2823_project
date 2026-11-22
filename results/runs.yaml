@@ -1,5 +1,5 @@
 # Every run under results/: the model, how it reasons, and what it is for. Each was
-# produced by configs/<dir>.yaml; tests/test_core.py checks the run's saved config.yaml
+# produced by configs/<dir>.yaml; tests/test_repo.py checks the run's saved config.yaml
 # against it, so this file cannot drift from the data.
 #
 # Order is the order every figure lists the arms (top to bottom); label is how they
