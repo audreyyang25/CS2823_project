@@ -4,11 +4,11 @@
 # in `reasoning_summary` (never fed back into the chat history).
 # Probe 2026-11-05: effort "minimal" used 0 reasoning tokens (no reasoning at all);
 # "low" used 64-192, ~200 output tokens per call in total.
-# Full run:  --out results/pilot-huit-paired-gpt5mini-low --n-trials 100
+# Output: results/pilot-huit-paired-gpt5mini-low (see results/runs.yaml).
 # Rice pilot on the Harvard HUIT OpenAI gateway: identical experiment to pilot.yaml,
 # only the model block differs. Key comes from OPENAI_API_KEY (also sent as 'api-key').
-# Rice pilot: 2 setups x 4 trajectories x 2 personas, T = 6 weeks, N = 10 trials.
-# 600 generation calls (200 sessions). Quantities are OUNCES, prices are CENTS PER OUNCE.
+# Rice pilot: 2 setups x 4 trajectories x 2 personas, T = 6 weeks, N = 100 trials.
+# 6000 generation calls (2000 sessions). Quantities are OUNCES, prices are CENTS PER OUNCE.
 name: rice-pilot-huit-gpt5mini-low
 product: rice
 category: dry pantry staples
@@ -50,7 +50,7 @@ constant_price: 6        # the reference price, not the grid median (5.5)
 
 trajectories: [constant, inflationary, deflationary, random]
 setups: [single_turn, multi_turn]
-n_trials: 10
+n_trials: 100
 seed: 0
 
 elicit_reasoning: false

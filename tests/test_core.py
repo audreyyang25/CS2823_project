@@ -750,3 +750,26 @@ def test_c3_resume_is_never_committed():
     tracked = subprocess.run(["git", "ls-files", "c3_resume"], cwd=root,
                              capture_output=True, text=True, check=True).stdout
     assert not tracked, f"untrack it: git rm --cached -r c3_resume\n{tracked}"
+
+
+def test_every_run_matches_its_manifest_config():
+    """results/runs.yaml names the config behind each run; the run's saved config must agree."""
+    from pathlib import Path
+
+    import yaml
+
+    from demand_sim.run import config_differences
+
+    results = Path(__file__).resolve().parents[1] / "results"
+    runs = yaml.safe_load((results / "runs.yaml").read_text())["runs"]
+    listed = {r["dir"] for r in runs}
+    on_disk = {p.parent.relative_to(results).as_posix() for p in results.rglob("config.yaml")}
+    assert on_disk == listed, f"unlisted: {on_disk - listed}, missing: {listed - on_disk}"
+
+    for r in runs:
+        saved = yaml.safe_load((results / r["dir"] / "config.yaml").read_text())
+        cfg = ExperimentConfig.from_yaml(results.parent / r["config"])
+        cfg.model.name = r["model"]  # run.sh passes --model per size
+        assert not config_differences(saved, dataclasses.asdict(cfg)), r["dir"]
+        assert saved["model"]["name"] == r["model"], r["dir"]
+        assert saved["n_trials"] == cfg.n_trials, f"{r['config']} should say n_trials: {saved['n_trials']}"
