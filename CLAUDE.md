@@ -107,6 +107,25 @@ falsifiable; `judge_report.txt` prints its agreement rate. `--limit N` samples b
 `head(N)`, because replies are ordered by turn. A C3 judge job reads its input from
 `c3_judge/<run>/`, since `.c3ignore` keeps `results/` out of the upload.
 
+## Figure style
+
+Every figure follows one color, marker and order scheme, set on 2026-11-22: the legend is
+the docstring of `analysis/style.py`, and arms are listed in `results/runs.yaml` order (a
+test enforces the rule). Take colors from the named maps in `style.py`, never by list
+position, and check a new color for color-blind readers before adding it: the palette is
+nearly full.
+
+**Pending for Audrey (needs the Qwen3 raw replies, which only she has):** these outputs
+still use the old colors and order, because rebuilding them needs the
+uncommitted `responses.jsonl` files:
+- `results/figures/spend_vs_price.png`
+- every PNG in `results/qwen3-{4b,8b,14b}-direct/`
+
+Copy the replies in (TODO.md item 2), run `python scripts/reproduce.py analysis`, look at
+`spend_vs_price.png` (its new-style code has never been rendered), and commit the
+regenerated figures. When the re-judge (TODO.md item 1) changes the strategy labels, keep
+`STRATEGY_COLORS` as the indigo ramp with `budget_division` darkest.
+
 ## C3
 
 C3 facts (`run.sh`, `c3env/`, `.c3`, the vLLM pin, deploy and resume) are in the `c3` skill,

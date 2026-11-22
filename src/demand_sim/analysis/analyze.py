@@ -34,7 +34,8 @@ import pandas as pd
 import statsmodels.formula.api as smf
 from scipy import stats
 
-from .style import INK, MUTED, SERIES_COLORS, clean_axes
+from .style import (INK, MUTED, PERSONA_COLORS, PERSONAS, SINGLE_TURN_COLOR, TRAJECTORY_COLORS,
+                    TRAJECTORY_LINESTYLES, TRAJECTORY_MARKERS, clean_axes, marks)
 
 
 def load(run_dir: Path) -> pd.DataFrame:
@@ -274,6 +275,23 @@ def baselines(df: pd.DataFrame) -> dict[str, tuple[float, float, float]]:
     return out
 
 
+def in_persona_order(personas) -> list[str]:
+    """Low income before high in every figure; any other persona (a smoke config) after."""
+    rank = {p: i for i, p in enumerate(PERSONAS)}
+    return sorted(personas, key=lambda p: (rank.get(p, len(rank)), p))
+
+
+def condition_style(cond: str, one_price: bool = False) -> dict:
+    """A condition's line: single-turn gray and hollow, a multi-turn path in its color."""
+    if cond == "single_turn":
+        return dict(marker="o", linestyle="none" if one_price else "-",
+                    **marks(SINGLE_TURN_COLOR, single_turn=True))
+    traj = cond.split("/", 1)[-1]
+    return dict(marker=TRAJECTORY_MARKERS.get(traj, "o"),
+                linestyle="none" if one_price else TRAJECTORY_LINESTYLES.get(traj, "-"),
+                **marks(TRAJECTORY_COLORS.get(traj, MUTED)))
+
+
 def plot(summary: pd.DataFrame, path: Path, labels: tuple[str, str] = ("price", "mean quantity"),
          sharey: bool = True, mode: str = "raw",
          base: dict[str, tuple[float, float, float]] | None = None) -> None:
@@ -290,7 +308,7 @@ def plot(summary: pd.DataFrame, path: Path, labels: tuple[str, str] = ("price", 
     not propagated, because it is shared by every point in the panel.
     """
     base = base or {}
-    personas = sorted(summary.persona.unique())
+    personas = in_persona_order(summary.persona.unique())
     if mode != "raw":
         personas = [p for p in personas if p in base]
         if not personas:
@@ -309,8 +327,8 @@ def plot(summary: pd.DataFrame, path: Path, labels: tuple[str, str] = ("price", 
                 y = y - q0
             elif mode == "ratio":
                 y, se = y / q0, se / q0
-            ax.errorbar(g.price, y, yerr=se, marker="o", capsize=3, label=cond,
-                        linestyle="none" if g.price.nunique() == 1 else "-")
+            ax.errorbar(g.price, y, yerr=se, capsize=3, label=cond,
+                        **condition_style(cond, one_price=g.price.nunique() == 1))
         ylabel = labels[1]
         if mode == "demeaned":
             ax.axhline(0, color="0.4", linewidth=1)
@@ -611,10 +629,10 @@ def _titles(fig, title: str, subtitle: str, model: str) -> None:
     fig.text(0.01, 0.905, subtitle, fontsize=9, color=MUTED, va="top")
 
 
-def _series(ax, x, y, lo, hi, color, label, marker="o"):
+def _series(ax, x, y, lo, hi, color, label, marker="o", linestyle="-"):
     ax.fill_between(x, lo, hi, color=color, alpha=0.15, linewidth=0, zorder=2)
-    ax.plot(x, y, color=color, linewidth=2, marker=marker, markersize=7,
-            markeredgecolor="white", markeredgewidth=1.5, label=label, zorder=3)
+    ax.plot(x, y, linewidth=2, marker=marker, markersize=7, linestyle=linestyle,
+            label=label, zorder=3, **marks(color))
 
 
 def plot_weekly(weekly: pd.DataFrame, path: Path, model: str = "") -> None:
@@ -622,17 +640,14 @@ def plot_weekly(weekly: pd.DataFrame, path: Path, model: str = "") -> None:
     if weekly.empty:
         return
     fig, ax = plt.subplots(figsize=(7, 4.5))
-    personas = sorted(weekly.persona.unique())
+    personas = in_persona_order(weekly.persona.unique())
     for i, persona in enumerate(personas):
         g = weekly[weekly.persona == persona].sort_values("turn")
         _series(ax, g.turn, g.elasticity, g.ci_low, g.ci_high,
-                SERIES_COLORS[i], f"{persona} income")
-        last = g.iloc[-1]
-        ax.annotate(f"{persona}", (last.turn, last.elasticity), xytext=(8, 0),
-                    textcoords="offset points", va="center", fontsize=10, color=INK)
+                PERSONA_COLORS.get(persona, MUTED), f"{persona} income")
     _style_axis(ax, "week of the conversation", "price elasticity ε (week t)")
     ax.set_xticks(sorted(weekly.turn.unique()))
-    ax.set_xlim(weekly.turn.min() - 0.3, weekly.turn.max() + 0.7)
+    ax.set_xlim(weekly.turn.min() - 0.3, weekly.turn.max() + 0.3)
     lo = min(weekly.ci_low.min(), -1.1)
     hi = max(weekly.ci_high.max(), 0.1)
     ax.set_ylim(lo - 0.1 * (hi - lo), hi + 0.1 * (hi - lo))
@@ -656,7 +671,7 @@ def plot_transitions(trans: pd.DataFrame, path: Path, model: str = "") -> None:
     """One panel per persona: step t-1 -> t on x, within-chat eps on y, one line per path."""
     if trans.empty:
         return
-    personas = sorted(trans.persona.unique())
+    personas = in_persona_order(trans.persona.unique())
     fig, axes = plt.subplots(1, len(personas), figsize=(6.2 * len(personas), 4.6),
                              sharey=True, squeeze=False)
     lo = min(trans.ci_low.min(), -1.1)
@@ -668,8 +683,9 @@ def plot_transitions(trans: pd.DataFrame, path: Path, model: str = "") -> None:
             g = trans[(trans.persona == persona) & (trans.trajectory == traj)].sort_values("turn")
             if g.empty:
                 continue
-            _series(ax, g.turn, g.elasticity, g.ci_low, g.ci_high, SERIES_COLORS[i],
-                    TRAJECTORY_LABELS[traj], marker="osD"[i])
+            _series(ax, g.turn, g.elasticity, g.ci_low, g.ci_high, TRAJECTORY_COLORS[traj],
+                    TRAJECTORY_LABELS[traj], marker=TRAJECTORY_MARKERS[traj],
+                    linestyle=TRAJECTORY_LINESTYLES[traj])
         _style_axis(ax, "week-to-week step", "")
         ax.set_xticks(steps, [f"{s - 1}→{s}" for s in steps])
         ax.set_ylim(lo - pad, hi + pad)

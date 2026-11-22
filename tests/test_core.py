@@ -789,6 +789,27 @@ def test_every_run_matches_its_manifest_config():
         assert saved["n_trials"] == cfg.n_trials, r.dir
 
 
+def test_runs_yaml_lists_arms_in_figure_order():
+    """Every figure lists arms in runs.yaml order, so the file must follow the rule:
+    GPT before Qwen3, Qwen3 by size, and within one model native reasoning, then
+    prompted, then none (so each thinking arm sits just above its control)."""
+    from pathlib import Path
+
+    from demand_sim.analysis.runs import load_runs
+
+    runs = load_runs(Path(__file__).resolve().parents[1] / "results")
+    rank = {"native": 0, "prompted": 1, "none": 2}
+    assert [r.is_qwen for r in runs] == sorted(r.is_qwen for r in runs)
+    qwen = [r for r in runs if r.is_qwen]
+    assert [int(r.size[:-1]) for r in qwen] == sorted(int(r.size[:-1]) for r in qwen)
+    models = list(dict.fromkeys(r.model for r in runs))
+    assert [r.model for r in runs] == sorted((r.model for r in runs), key=models.index), \
+        "a model's arms must be adjacent"
+    for m in models:
+        modes = [rank[r.reasoning] for r in runs if r.model == m]
+        assert modes == sorted(modes), m
+
+
 def test_config_extends_merges_mappings_and_replaces_lists(tmp_path):
     """A child config overrides only what it lists; nested blocks merge, lists replace."""
     from demand_sim.experiment.config import load_yaml

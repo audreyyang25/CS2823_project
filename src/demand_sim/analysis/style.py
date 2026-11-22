@@ -1,26 +1,61 @@
-"""Colors, markers and axis styling shared by analyze.py and figures.py."""
+"""Colors, markers and axis styling shared by analyze.py and figures.py.
+
+One rule: each variable has one visual channel, and a hue means one thing in every
+figure. Income and price path are the only variables that get hues (from the
+Okabe-Ito palette, which is safe for color-vision deficiency); the rest use marker
+fill, line style, marker shape, grays, or (strategies) one hue used nowhere else. Figures take their colors from the named
+maps below, never by position in a list, so a color cannot drift to a new meaning.
+
+    income          hue          low = blue, high = orange
+    price path      hue+marker   inflationary ^ dark red, deflationary v green,
+                                 random D purple, constant s black (dashed line)
+    elicitation     marker fill  single-turn hollow, multi-turn filled
+    reasoning       line style   reasoning solid, no reasoning dashed; in per-arm
+                                 figures the row order and label carry it
+    judge strategy  indigo ramp  budget division darkest, the others lighter
+    model family    hue          GPT brown, Qwen cyan; each arm also has its own marker
+"""
 
 INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
-# Categorical slots, in order; validated as a set for color-vision deficiency.
-SERIES_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#8a5cc7", "#8a8984"]
-PERSONA_COLORS = {"low": SERIES_COLORS[0], "high": SERIES_COLORS[1]}
 
-# Price paths. Marker shape is a second encoding, so a path never depends on color alone.
-TRAJECTORY_COLORS = {"inflationary": SERIES_COLORS[0], "deflationary": SERIES_COLORS[1],
-                     "random": SERIES_COLORS[2], "constant": SERIES_COLORS[4]}
-TRAJECTORY_MARKERS = {"inflationary": "o", "deflationary": "s", "random": "D", "constant": "^"}
+PERSONAS = ("low", "high")
+PERSONA_COLORS = {"low": "#0072B2", "high": "#E69F00"}
 
-# How a model reasons (runs.yaml `reasoning`), with the label used in legends.
-REASONING_STYLE = {
-    "none": dict(color=SERIES_COLORS[0], marker="o", label="No reasoning"),
-    "prompted": dict(color=SERIES_COLORS[1], marker="s", label="Prompted reasoning (CoT)"),
-    "native": dict(color=SERIES_COLORS[2], marker="D", label="Native reasoning"),
-}
+# Price paths. The triangles point the way the price moves.
+TRAJECTORIES = ("inflationary", "deflationary", "random", "constant")
+TRAJECTORY_COLORS = {"inflationary": "#B2182B", "deflationary": "#009E73",
+                     "random": "#CC79A7", "constant": INK}
+TRAJECTORY_MARKERS = {"inflationary": "^", "deflationary": "v", "random": "D", "constant": "s"}
+TRAJECTORY_LINESTYLES = {"inflationary": "-", "deflationary": "-", "random": "-", "constant": "--"}
 
-# Judge strategies. The converted round number is a lighter tint of the direct one.
-STRATEGY_COLORS = {"budget_division": SERIES_COLORS[0], "round_number_direct": SERIES_COLORS[1],
-                   "round_number_converted": "#f3b08f",
-                   "anchor_prior_quantity": SERIES_COLORS[2]}
+# Single-turn has no path, so where conditions are the series it is drawn in gray.
+SINGLE_TURN_COLOR = MUTED
+
+
+def marks(color: str, single_turn: bool = False) -> dict:
+    """Marker fill for elicitation: hollow for single-turn, filled for multi-turn."""
+    if single_turn:
+        return dict(color=color, markerfacecolor="white", markeredgecolor=color,
+                    markeredgewidth=1.4)
+    return dict(color=color, markerfacecolor=color, markeredgecolor="white",
+                markeredgewidth=1.1)
+
+
+# Reasoning (runs.yaml `reasoning`): any reasoning is a solid line, none is dashed.
+REASONING_LINESTYLES = {"none": "--", "prompted": "-", "native": "-"}
+
+# Judge strategies: shades of indigo, a hue no other variable uses, so they read apart
+# from income and paths even under color-vision deficiency (checked by CIELAB distance).
+# The one that forces eps = -1 is darkest; "other" stays gray.
+STRATEGY_COLORS = {"budget_division": "#2E1F7A", "anchor_prior_quantity": "#6A5ACD",
+                   "round_number_direct": "#A89EE6", "round_number_converted": "#D6D0F5"}
+OTHER_COLOR = GRID
+
+# Model family, used only where arms are the series. Under red-green color blindness
+# brown nears the inflationary red and cyan the low-income blue, so each arm also gets
+# its own marker shape and no figure depends on these colors alone.
+FAMILY_COLORS = {"gpt": "#8C510A", "qwen": "#17A2B8"}
+ARM_MARKERS = ("o", "s", "D", "P", "X", "h")  # in runs.yaml order
 
 
 def clean_axes(ax, grid: str | None = "y") -> None:
