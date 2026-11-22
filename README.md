@@ -31,6 +31,7 @@ results/
   figures/                cross-run and paper figures (see figures/README.md)
 docs/                     METHODS.md and findings
 run.sh, judge.sh, .c3     C3 GPU job entry points and job config
+TODO.md                   open tasks
 c3env/                    the environment C3 builds for those jobs (vLLM)
 ```
 
