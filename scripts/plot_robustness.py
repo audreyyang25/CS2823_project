@@ -14,22 +14,24 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.lines import Line2D
 
+from demand_sim.analyze import drop_unstated, load
+from demand_sim.runs import compared_runs
+from demand_sim.style import GRID, INK, MUTED, SERIES_COLORS
+
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "results" / "figures"
 
-# (label, run dir, reasoning mode). Top-to-bottom order on the y-axis.
-# Qwen sizes are interleaved no-think/think so the reasoning contrast sits on adjacent rows.
-ARMS = [
-    ("Qwen3-4B, no-think", "results/pilot-qwen3-nothink/Qwen-Qwen3-4B", "none"),
-    ("Qwen3-4B, thinking", "results/pilot-qwen3/Qwen-Qwen3-4B", "native"),
-    ("Qwen3-8B, no-think", "results/pilot-qwen3-nothink/Qwen-Qwen3-8B", "none"),
-    ("Qwen3-8B, thinking", "results/pilot-qwen3/Qwen-Qwen3-8B", "native"),
-    ("Qwen3-14B, no-think", "results/pilot-qwen3-nothink/Qwen-Qwen3-14B", "none"),
-    ("Qwen3-14B, thinking", "results/pilot-qwen3/Qwen-Qwen3-14B", "native"),
-    ("gpt-4o-mini, direct", "results/pilot-huit/gpt-4o-mini", "none"),
-    ("gpt-4o-mini, CoT", "results/pilot-huit-cot-4omini/gpt-4o-mini", "prompted"),
-    ("gpt-5-mini, effort low", "results/pilot-huit-gpt5mini-low/gpt-5-mini", "native"),
-]
+REASONING_ORDER = {"none": 0, "prompted": 1, "native": 2}
+
+
+def _row_order(run):
+    """Qwen3 by size with no-think above thinking, so each contrast sits on adjacent
+    rows; then OpenAI from no reasoning to native reasoning."""
+    size = int(run.size[:-1]) if run.is_qwen else 0
+    return not run.is_qwen, size, REASONING_ORDER[run.reasoning]
+
+
+ARMS = sorted(compared_runs(ROOT / "results"), key=_row_order)  # top to bottom
 
 PANELS = [
     ("multi_turn/random", "low", "Multi-turn, random prices\nlow income"),
@@ -41,27 +43,26 @@ PANELS = [
 # Reference palette slots 1-3 (validated all-pairs for CVD); marker shape is the
 # secondary encoding so the mode never depends on color alone.
 MODE_STYLE = {
-    "none": dict(color="#2a78d6", marker="o", label="No reasoning"),
-    "prompted": dict(color="#eb6834", marker="s", label="Prompted reasoning (CoT)"),
-    "native": dict(color="#1baf7a", marker="D", label="Native reasoning"),
+    "none": dict(color=SERIES_COLORS[0], marker="o", label="No reasoning"),
+    "prompted": dict(color=SERIES_COLORS[1], marker="s", label="Prompted reasoning (CoT)"),
+    "native": dict(color=SERIES_COLORS[2], marker="D", label="Native reasoning"),
 }
-INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 GAP = 0.8  # extra vertical space between the Qwen block and the OpenAI block
 
 
-def load() -> pd.DataFrame:
+def load_elasticities() -> pd.DataFrame:
     rows = []
-    for i, (label, run, mode) in enumerate(ARMS):
-        e = pd.read_csv(ROOT / run / "elasticities.csv")
-        e["arm"], e["mode"], e["order"] = label, mode, i
+    for i, run in enumerate(ARMS):
+        e = pd.read_csv(run.path / "elasticities.csv")
+        e["arm"], e["mode"], e["order"] = run.label, run.reasoning, i
         rows.append(e)
     return pd.concat(rows, ignore_index=True)
 
 
 def y_positions() -> list[float]:
     ys, y = [], 0.0
-    for i, (label, _, _) in enumerate(ARMS):
-        if i and label.startswith("gpt") and not ARMS[i - 1][0].startswith("gpt"):
+    for i, run in enumerate(ARMS):
+        if i and run.is_qwen != ARMS[i - 1].is_qwen:
             y += GAP
         ys.append(y)
         y += 1
@@ -69,7 +70,7 @@ def y_positions() -> list[float]:
 
 
 def main() -> None:
-    df = load()
+    df = load_elasticities()
     ys = y_positions()
     plt.rcParams.update({"font.size": 9, "font.family": "sans-serif",
                          "axes.edgecolor": MUTED, "axes.labelcolor": INK,
@@ -97,7 +98,7 @@ def main() -> None:
         ax.set_xlabel("Price elasticity ε")
 
     axes[0].set_yticks(ys)
-    axes[0].set_yticklabels([a[0] for a in ARMS])
+    axes[0].set_yticklabels([r.label for r in ARMS])
     axes[0].set_ylim(max(ys) + 0.7, -0.7)  # first arm on top
 
     handles = [Line2D([0], [0], color=s["color"], marker=s["marker"], lw=2, ms=6,
@@ -123,24 +124,21 @@ def main() -> None:
 # ---------------------------------------------------------------------------------------
 # Figure 2: weekly spending vs price. A flat line is unit elasticity by construction.
 # ---------------------------------------------------------------------------------------
-SPEND_GROUPS = [
-    ("Qwen3, no thinking", [("4B", "results/pilot-qwen3-nothink/Qwen-Qwen3-4B"),
-                            ("8B", "results/pilot-qwen3-nothink/Qwen-Qwen3-8B"),
-                            ("14B", "results/pilot-qwen3-nothink/Qwen-Qwen3-14B")]),
-    ("Qwen3, thinking", [("4B", "results/pilot-qwen3/Qwen-Qwen3-4B"),
-                         ("8B", "results/pilot-qwen3/Qwen-Qwen3-8B"),
-                         ("14B", "results/pilot-qwen3/Qwen-Qwen3-14B")]),
-    ("OpenAI", [("4o-mini", "results/pilot-huit/gpt-4o-mini"),
-                ("4o-mini CoT", "results/pilot-huit-cot-4omini/gpt-4o-mini"),
-                ("5-mini", "results/pilot-huit-gpt5mini-low/gpt-5-mini")]),
-]
-SLOTS = ["#2a78d6", "#eb6834", "#1baf7a"]
+def _spend_groups():
+    """(panel title, [(legend label, run)]) for the three columns of the figure."""
+    qwen = [r for r in compared_runs(ROOT / "results") if r.is_qwen]
+    openai = sorted((r for r in ARMS if not r.is_qwen), key=_row_order)
+    return [("Qwen3, no thinking", [(r.size, r) for r in qwen if r.role == "control"]),
+            ("Qwen3, thinking", [(r.size, r) for r in qwen if r.role != "control"]),
+            ("OpenAI", [(r.label.removeprefix("gpt-"), r) for r in openai])]
+
+
 MARKERS = ["o", "s", "D"]
 BUDGET = {"low": 69, "high": 462}
 
 
-def median_spend(run: str) -> pd.DataFrame:
-    r = pd.read_json(ROOT / run / "responses.jsonl", lines=True)
+def median_spend(run) -> pd.DataFrame:
+    r, _ = drop_unstated(load(run.path))
     r = r[(r.setup == "multi_turn") & (r.trajectory == "random") & r.quantity.notna()]
     r = r.assign(spend=r.quantity * r.price / 100.0)
     return r.groupby(["persona", "price"]).spend.median().reset_index()
@@ -148,13 +146,13 @@ def median_spend(run: str) -> pd.DataFrame:
 
 def spend_figure() -> None:
     fig, axes = plt.subplots(2, 3, figsize=(10, 5.6), sharex=True)
-    for col, (gtitle, members) in enumerate(SPEND_GROUPS):
+    for col, (gtitle, members) in enumerate(_spend_groups()):
         for i, (label, run) in enumerate(members):
             m = median_spend(run)
             for row, persona in enumerate(("low", "high")):
                 ax = axes[row, col]
                 d = m[m.persona == persona]
-                ax.plot(d.price, d.spend, color=SLOTS[i], marker=MARKERS[i], lw=2, ms=6,
+                ax.plot(d.price, d.spend, color=SERIES_COLORS[i], marker=MARKERS[i], lw=2, ms=6,
                         mec="white", mew=1.2, label=label, zorder=3)
         for row, persona in enumerate(("low", "high")):
             ax = axes[row, col]
@@ -192,12 +190,14 @@ def spend_figure() -> None:
 # Figure 3: week-by-week elasticity, random trajectory, Qwen3 thinking vs no thinking.
 # ---------------------------------------------------------------------------------------
 def weekly_figure(persona: str = "low") -> None:
-    sizes = ["4B", "8B", "14B"]
-    fig, axes = plt.subplots(1, 3, figsize=(10, 3.2), sharey=True)
-    for ax, size in zip(axes, sizes):
-        for mode, arm in (("none", "pilot-qwen3-nothink"), ("native", "pilot-qwen3")):
+    thinking = [r for r in ARMS if r.is_qwen and r.reasoning == "native"]
+    controls = {r.model: r for r in ARMS if r.is_qwen and r.role == "control"}
+    fig, axes = plt.subplots(1, len(thinking), figsize=(10, 3.2), sharey=True)
+    for ax, think in zip(axes, thinking):
+        size = think.size
+        for mode, run in (("none", controls[think.model]), ("native", think)):
             st = MODE_STYLE[mode]
-            w = pd.read_csv(ROOT / "results" / arm / f"Qwen-Qwen3-{size}" / "weekly_elasticity.csv")
+            w = pd.read_csv(run.path / "weekly_elasticity.csv")
             w = w[w.persona == persona]
             off = -0.08 if mode == "none" else 0.08
             ax.fill_between(w.turn + off, w.ci_low, w.ci_high, color=st["color"], alpha=0.15, lw=0)

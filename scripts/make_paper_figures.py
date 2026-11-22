@@ -18,44 +18,39 @@ import matplotlib.ticker as mt
 import numpy as np
 import pandas as pd
 
-from demand_sim.analyze import drop_unstated
+from demand_sim.analyze import drop_unstated, load, poisson_fit
+from demand_sim.runs import compared_runs
+from demand_sim.style import GRID, INK, MUTED, PERSONA_COLORS, SERIES_COLORS, clean_axes
 
 R = Path(__file__).resolve().parents[1] / "results"
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else R / "figures"
 OUT.mkdir(parents=True, exist_ok=True)
-LEAD = R / "pilot-huit-gpt5mini-low/gpt-5-mini"
 
-INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
-PCOL = {"low": "#2a78d6", "high": "#eb6834"}
+PCOL = PERSONA_COLORS
 TCOL = {"inflationary": "#2a78d6", "deflationary": "#eb6834", "random": "#1baf7a",
         "constant": "#8a8984"}
 TMARK = {"inflationary": "o", "deflationary": "s", "random": "D", "constant": "^"}
 TRAJ = ["inflationary", "deflationary", "random", "constant"]
 
-# (label, run dir, reasoning mode). Lead model first; same arms as robustness_elasticity.
-ARMS = [
-    ("gpt-5-mini (lead)", "pilot-huit-gpt5mini-low/gpt-5-mini", "native"),
-    ("gpt-4o-mini, CoT", "pilot-huit-cot-4omini/gpt-4o-mini", "prompted"),
-    ("gpt-4o-mini", "pilot-huit/gpt-4o-mini", "none"),
-    ("Qwen3-4B, thinking", "pilot-qwen3/Qwen-Qwen3-4B", "native"),
-    ("Qwen3-8B, thinking", "pilot-qwen3/Qwen-Qwen3-8B", "native"),
-    ("Qwen3-14B, thinking", "pilot-qwen3/Qwen-Qwen3-14B", "native"),
-    ("Qwen3-4B, no-think", "pilot-qwen3-nothink/Qwen-Qwen3-4B", "none"),
-    ("Qwen3-8B, no-think", "pilot-qwen3-nothink/Qwen-Qwen3-8B", "none"),
-    ("Qwen3-14B, no-think", "pilot-qwen3-nothink/Qwen-Qwen3-14B", "none"),
-]
+# Every arm the paper compares, in results/runs.yaml order. Rows are divided between
+# the OpenAI models, the Qwen3 thinking arms and their no-thinking controls.
+ARMS = compared_runs(R)
+LABELS = [f"{r.label} (lead)" if r.role == "lead" else r.label for r in ARMS]
+LEAD_RUN = next(r for r in ARMS if r.role == "lead")
+LEAD = LEAD_RUN.path
+
+
+def _group(run):
+    return run.is_qwen, run.role == "control"
+
+
+DIVIDERS = [k for k in range(1, len(ARMS)) if _group(ARMS[k]) != _group(ARMS[k - 1])]
 
 plt.rcParams.update({"font.size": 9, "axes.titlesize": 10, "axes.labelsize": 9.5})
 
 
 def style(ax, xlabel="", ylabel="", grid="y"):
-    if grid:
-        ax.grid(axis=grid, color=GRID, linewidth=0.8, zorder=0)
-    for s in ("top", "right"):
-        ax.spines[s].set_visible(False)
-    for s in ("left", "bottom"):
-        ax.spines[s].set_color(MUTED)
-    ax.tick_params(colors=MUTED, labelcolor=INK)
+    clean_axes(ax, grid)
     ax.set_xlabel(xlabel, color=INK)
     ax.set_ylabel(ylabel, color=INK)
 
@@ -81,33 +76,21 @@ def save(fig, name):
     plt.close(fig)
 
 
-def poisson_fit(x, y):
-    X = np.column_stack([np.ones_like(x), x])
-    b = np.array([np.log(y.mean()), 0.0])
-    for _ in range(50):
-        mu = np.exp(X @ b)
-        b = b + np.linalg.solve(X.T @ (X * mu[:, None]), X.T @ (y - mu))
-    return b
-
-
 def excluded_keys(run):
     """(session_id, turn) pairs that analyze.drop_unstated removes from this run."""
-    src = R / run / "responses.jsonl"
-    d = (pd.read_json(src, lines=True) if src.exists()
-         else pd.read_csv(R / run / "reasoning.csv", usecols=lambda c: c != "reasoning"))
+    d = load(run.path)
     kept, _ = drop_unstated(d)
     k = set(zip(kept.session_id, kept.turn))
     return {x for x in zip(d.session_id, d.turn) if x not in k}
 
 
 def judged(run):
-    out = pd.read_csv(R / run / "judgements.csv")
+    out = pd.read_csv(run.path / "judgements.csv")
     bad = excluded_keys(run)
     return out[[x not in bad for x in zip(out.session_id, out.turn)]]
 
 
-lead = pd.read_json(LEAD / "responses.jsonl", lines=True)
-lead, _ = drop_unstated(lead)
+lead, _ = drop_unstated(load(LEAD))
 ok = lead[lead.parse_ok & lead.quantity.notna()].copy()
 mtd = ok[ok.setup == "multi_turn"].copy()
 el_lead = pd.read_csv(LEAD / "elasticities.csv")
@@ -140,7 +123,8 @@ for j, persona in enumerate(["low", "high"]):
     top, bot = axes[0, j], axes[1, j]
     g = mtd[mtd.persona == persona].copy()
     fitd = g[g.trajectory.isin(["inflationary", "deflationary", "random"])]
-    a, eps = poisson_fit(np.log(fitd.price.to_numpy(float)), fitd.quantity.to_numpy(float))
+    fit = poisson_fit("quantity ~ np.log(price)", fitd).params
+    a, eps = fit["Intercept"], fit["np.log(price)"]
     g["ratio"] = g.quantity / np.exp(a + eps * np.log(g.price))
     for traj in TRAJ:
         h = g[g.trajectory == traj]
@@ -171,7 +155,7 @@ save(fig, "fig_path_ratio")
 
 # ---------- parse tests.txt for H2 (deflationary premium) ----------
 def h2(run):
-    txt = (R / run / "tests.txt").read_text(encoding="utf8")
+    txt = (run.path / "tests.txt").read_text(encoding="utf8")
     out = {}
     for sec in re.split(r"\n(?===)", txt):
         if sec.strip().startswith("== H2"):
@@ -184,7 +168,7 @@ def h2(run):
 # ---------- Fig 3: deflationary premium at identical prices, every arm ----------
 fig, ax = plt.subplots(figsize=(6.2, 3.9))
 ys = np.arange(len(ARMS))[::-1].astype(float)
-for k, (label, run, mode) in enumerate(ARMS):
+for k, run in enumerate(ARMS):
     res = h2(run)
     for persona, off in [("low", 0.15), ("high", -0.15)]:
         coef, se, p = res[persona]
@@ -198,10 +182,10 @@ ax.axvline(1, color=MUTED, linewidth=0.9)
 ax.set_xscale("log")
 ax.set_xticks([0.5, 1, 2, 4, 8, 16], ["0.5×", "1×", "2×", "4×", "8×", "16×"])
 ax.xaxis.set_minor_formatter(mt.NullFormatter())
-ax.set_yticks(ys, [a[0] for a in ARMS])
-for lbl, (_, _, mode) in zip(ax.get_yticklabels(), ARMS):
-    lbl.set_color(INK if mode != "none" else MUTED)
-for yb in (ys[2] - 0.5, ys[5] - 0.5):
+ax.set_yticks(ys, LABELS)
+for lbl, run in zip(ax.get_yticklabels(), ARMS):
+    lbl.set_color(INK if run.reasoning != "none" else MUTED)
+for yb in [ys[k - 1] - 0.5 for k in DIVIDERS]:
     ax.axhline(yb, color=GRID, linewidth=0.8)
 ax.axhspan(ys[0] - 0.5, ys[0] + 0.5, color=GRID, alpha=0.45, zorder=0, linewidth=0)
 style(ax, "deflationary ÷ inflationary quantity at the same price (log)", "", grid="x")
@@ -211,13 +195,12 @@ save(fig, "fig_path_premium")
 # ---------- Fig 4: persona fidelity ----------
 fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.9), sharey=True,
                          gridspec_kw={"width_ratios": [1, 1, 1.05]})
-labels = [a[0] for a in ARMS]
 y = np.arange(len(ARMS))[::-1].astype(float)
 h = 0.36
 for ax, cond, ttl in [(axes[0], "single_turn", "(a) elasticity, single-turn"),
                       (axes[1], "multi_turn/random", "(b) elasticity, multi-turn random")]:
-    for k, (label, run, mode) in enumerate(ARMS):
-        e = pd.read_csv(R / run / "elasticities.csv")
+    for k, run in enumerate(ARMS):
+        e = pd.read_csv(run.path / "elasticities.csv")
         for persona, off in [("low", h / 2), ("high", -h / 2)]:
             r = e[(e.condition == cond) & (e.persona == persona)].iloc[0]
             ax.barh(y[k] + off, r.elasticity, height=h, color=PCOL[persona], alpha=0.85,
@@ -228,11 +211,11 @@ for ax, cond, ttl in [(axes[0], "single_turn", "(a) elasticity, single-turn"),
     ax.set_xlim(-2.6, 0.9)
     style(ax, "price elasticity ε", "", grid="x")
     ptitle(ax, ttl)
-axes[0].set_yticks(y, labels)
+axes[0].set_yticks(y, LABELS)
 axes[0].legend(frameon=False, fontsize=8, loc="lower left")
 ax = axes[2]
-for k, (label, run, mode) in enumerate(ARMS):
-    s = pd.read_csv(R / run / "summary.csv")
+for k, run in enumerate(ARMS):
+    s = pd.read_csv(run.path / "summary.csv")
     c = s[s.condition == "multi_turn/constant"]
     q = {p: c[c.persona == p].mean_q.mean() for p in ("low", "high")}
     for persona, off in [("low", h / 2), ("high", -h / 2)]:
@@ -246,7 +229,7 @@ ax.axvline(16 * 6.67, color="none")
 style(ax, "mean quantity at 6¢/oz, constant path (oz, log)", "", grid="x")
 ptitle(ax, "(c) quantity level; label = high ÷ low")
 for a_ in axes:
-    for yb in (y[2] - 0.5, y[5] - 0.5):
+    for yb in [y[k - 1] - 0.5 for k in DIVIDERS]:
         a_.axhline(yb, color=GRID, linewidth=0.8)
     a_.axhspan(y[0] - 0.5, y[0] + 0.5, color=GRID, alpha=0.45, zorder=0, linewidth=0)
 fig.tight_layout(w_pad=1.2)
@@ -275,11 +258,8 @@ axes[1].legend(frameon=False, fontsize=8, loc="lower right")
 save(fig, "fig_transition")
 
 # ---------- Fig 6: mechanism ----------
-JUDGED = [("gpt-5-mini", "pilot-huit-gpt5mini-low/gpt-5-mini", "#2a78d6", "o"),
-          ("gpt-4o-mini, CoT", "pilot-huit-cot-4omini/gpt-4o-mini", "#eb6834", "s"),
-          ("Qwen3-4B, thinking", "pilot-qwen3/Qwen-Qwen3-4B", "#1baf7a", "D"),
-          ("Qwen3-8B, thinking", "pilot-qwen3/Qwen-Qwen3-8B", "#8a5cc7", "^"),
-          ("Qwen3-14B, thinking", "pilot-qwen3/Qwen-Qwen3-14B", "#8a8984", "v")]
+JUDGED = [r for r in ARMS if (r.path / "judgements.csv").exists()]
+MARKERS = ["o", "s", "D", "^", "v"]
 COND = {"single": "single_turn", "random": "multi_turn/random",
         "inflationary": "multi_turn/inflationary", "deflationary": "multi_turn/deflationary"}
 
@@ -291,7 +271,7 @@ def target_slope(d):
 
 fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.9), gridspec_kw={"width_ratios": [1.15, 1]})
 ax = axes[0]
-j = judged("pilot-huit-gpt5mini-low/gpt-5-mini")
+j = judged(LEAD_RUN)
 j = j[j.judge_parse_ok == True]
 j["cond"] = np.where(j.setup == "single_turn", "single-turn", j.trajectory)
 order = ["single-turn", "random", "inflationary", "deflationary", "constant"]
@@ -319,10 +299,11 @@ ax.legend(frameon=False, fontsize=7.5, ncol=3, loc="upper center", bbox_to_ancho
 
 ax = axes[1]
 pts = []
-for name, run, col, mk in JUDGED:
+for run, col, mk in zip(JUDGED, SERIES_COLORS, MARKERS):
+    name = run.label
     jj = judged(run)
     jj = jj[(jj.judge_parse_ok == True) & (jj.spend_target_usd > 0)]
-    el = pd.read_csv(R / run / "elasticities.csv")
+    el = pd.read_csv(run.path / "elasticities.csv")
     for cname, cond in COND.items():
         for persona in ("low", "high"):
             sub = jj[(jj.persona == persona) & ((jj.setup == "single_turn") if cname == "single"

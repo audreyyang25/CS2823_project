@@ -759,17 +759,19 @@ def test_every_run_matches_its_manifest_config():
     import yaml
 
     from demand_sim.run import config_differences
+    from demand_sim.runs import REASONING, ROLES, load_runs
 
     results = Path(__file__).resolve().parents[1] / "results"
-    runs = yaml.safe_load((results / "runs.yaml").read_text())["runs"]
-    listed = {r["dir"] for r in runs}
+    runs = load_runs(results)
+    listed = {r.dir for r in runs}
     on_disk = {p.parent.relative_to(results).as_posix() for p in results.rglob("config.yaml")}
     assert on_disk == listed, f"unlisted: {on_disk - listed}, missing: {listed - on_disk}"
 
     for r in runs:
-        saved = yaml.safe_load((results / r["dir"] / "config.yaml").read_text())
-        cfg = ExperimentConfig.from_yaml(results.parent / r["config"])
-        cfg.model.name = r["model"]  # run.sh passes --model per size
-        assert not config_differences(saved, dataclasses.asdict(cfg)), r["dir"]
-        assert saved["model"]["name"] == r["model"], r["dir"]
-        assert saved["n_trials"] == cfg.n_trials, f"{r['config']} should say n_trials: {saved['n_trials']}"
+        assert r.reasoning in REASONING and r.role in ROLES, r.dir
+        saved = yaml.safe_load((r.path / "config.yaml").read_text())
+        cfg = ExperimentConfig.from_yaml(results.parent / r.config)
+        cfg.model.name = r.model  # run.sh passes --model per size
+        assert not config_differences(saved, dataclasses.asdict(cfg)), r.dir
+        assert saved["model"]["name"] == r.model, r.dir
+        assert saved["n_trials"] == cfg.n_trials, f"{r.config} should say n_trials: {saved['n_trials']}"

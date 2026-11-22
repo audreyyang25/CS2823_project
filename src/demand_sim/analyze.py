@@ -1,4 +1,4 @@
-"""Fit demand curves and price elasticities from a run's responses.jsonl.
+"""Fit demand curves and price elasticities from a run's replies (see `load`).
 
 Usage:
     python -m demand_sim.analyze results/pilot
@@ -34,9 +34,26 @@ import pandas as pd
 import statsmodels.formula.api as smf
 from scipy import stats
 
+from .style import INK, MUTED, SERIES_COLORS, clean_axes
+
 
 def load(run_dir: Path) -> pd.DataFrame:
-    df = pd.read_json(run_dir / "responses.jsonl", lines=True)
+    """One row per reply. Falls back to reasoning.csv, which holds every row and column
+    this module needs when every reply carried reasoning, because the raw replies of the
+    thinking runs are too large to commit."""
+    raw = run_dir / "responses.jsonl"
+    if raw.exists():
+        df = pd.read_json(raw, lines=True)
+    else:
+        from .config import ExperimentConfig
+        from .run import build_sessions
+
+        df = pd.read_csv(run_dir / "reasoning.csv", keep_default_na=False, na_values=[""])
+        cfg = ExperimentConfig.from_yaml(run_dir / "config.yaml")
+        expected = sum(len(s.prices) for s in build_sessions(cfg))
+        if len(df) != expected:
+            raise FileNotFoundError(f"{raw} is missing and reasoning.csv holds only "
+                                    f"{len(df)} of {expected} replies")
     df["condition"] = np.where(df.setup == "single_turn", "single_turn",
                                "multi_turn/" + df.trajectory)
     return df
@@ -539,21 +556,11 @@ def transition_elasticity(ok: pd.DataFrame) -> tuple[pd.DataFrame, str]:
     return table, "\n".join(out).strip() + "\n"
 
 
-# Categorical slots 1-3 of the dataviz reference palette (light mode). They validate
-# all-pairs for colorblind separation, which is why each chart caps at three series.
-SERIES_COLORS = ["#2a78d6", "#eb6834", "#1baf7a"]
-INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
-
-
 def _style_axis(ax, xlabel: str, ylabel: str) -> None:
     ax.axhline(0, color=MUTED, linewidth=1, zorder=1)
     ax.axhline(-1, color=MUTED, linewidth=1, linestyle="--", zorder=1)
-    ax.grid(axis="y", color=GRID, linewidth=0.8, zorder=0)
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    for side in ("left", "bottom"):
-        ax.spines[side].set_color(MUTED)
-    ax.tick_params(colors=MUTED, labelcolor=INK, labelsize=10)
+    clean_axes(ax)
+    ax.tick_params(labelsize=10)
     ax.set_xlabel(xlabel, color=INK, fontsize=11)
     ax.set_ylabel(ylabel, color=INK, fontsize=11)
 
@@ -584,7 +591,7 @@ def plot_weekly(weekly: pd.DataFrame, path: Path, model: str = "") -> None:
     for i, persona in enumerate(personas):
         g = weekly[weekly.persona == persona].sort_values("turn")
         _series(ax, g.turn, g.elasticity, g.ci_low, g.ci_high,
-                SERIES_COLORS[i % 3], f"{persona} income")
+                SERIES_COLORS[i], f"{persona} income")
         last = g.iloc[-1]
         ax.annotate(f"{persona}", (last.turn, last.elasticity), xytext=(8, 0),
                     textcoords="offset points", va="center", fontsize=10, color=INK)
@@ -736,7 +743,8 @@ def main() -> None:
     # Diagnostics describe every reply, including the excluded ones.
     if "reasoning_chars" in raw and (raw.reasoning_chars > 0).any():
         sheet = reasoning_sheet(raw)
-        sheet.to_csv(run_dir / "reasoning.csv", index=False)
+        if (run_dir / "responses.jsonl").exists():  # otherwise reasoning.csv is the input
+            sheet.to_csv(run_dir / "reasoning.csv", index=False)
         quality = reasoning_quality(raw)
         quality.to_csv(run_dir / "reasoning_quality.csv", index=False)
         print(f"\nwrote reasoning.csv ({len(sheet)} scratchpads, "
