@@ -189,15 +189,18 @@ def test_unstated_quantity_drops_its_session_but_only_its_row_single_turn():
 
     from demand_sim.analyze import drop_unstated
 
+    # mt-a: cut off in week 2. mt-c: week 3 has no number. Both go whole; mt-b stays.
+    # st-1 is cut off, st-2 salvaged from reasoning, st-3 unparsed: each loses only itself.
     df = pd.DataFrame({
-        "session_id": ["mt-a"] * 3 + ["mt-b"] * 3 + ["st-1", "st-2"],
-        "setup": ["multi_turn"] * 6 + ["single_turn"] * 2,
-        "truncated": [False, True, False, False, False, False, True, False],
-        "quantity_from_reasoning": [False] * 7 + [True],
+        "session_id": ["mt-a"] * 3 + ["mt-b"] * 3 + ["mt-c"] * 3 + ["st-1", "st-2", "st-3", "st-4"],
+        "setup": ["multi_turn"] * 9 + ["single_turn"] * 4,
+        "truncated": [False, True] + [False] * 7 + [True, False, False, False],
+        "quantity_from_reasoning": [False] * 10 + [True, False, False],
+        "parse_ok": [True] * 8 + [False] + [True, True, False, True],
     })
     kept, note = drop_unstated(df)
-    assert list(kept.session_id) == ["mt-b"] * 3
-    assert "1 multi-turn sessions" in note
+    assert list(kept.session_id) == ["mt-b"] * 3 + ["st-4"]
+    assert "2 multi-turn sessions" in note
 
 
 def test_reasoning_run_stores_cot_separately(tmp_path):

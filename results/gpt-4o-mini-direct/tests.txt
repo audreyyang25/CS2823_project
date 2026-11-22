@@ -1,4 +1,4 @@
-# excluded 0 of 6000 rows: 0 unstated quantities, 0 multi-turn sessions dropped whole
+# excluded 2 of 6000 rows: 2 unstated quantities, 0 multi-turn sessions dropped whole
 
 == H1 single vs multi-turn elasticity [high] (interaction < 0 => multi-turn more elastic) ==
                                                                   coef     se      p

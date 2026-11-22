@@ -64,15 +64,13 @@ def load(run_dir: Path) -> pd.DataFrame:
 def drop_unstated(df: pd.DataFrame) -> tuple[pd.DataFrame, str]:
     """Remove replies whose quantity the model never stated, and what they contaminated.
 
-    A reply that is `truncated` or whose number was salvaged from inside its scratchpad
-    (`quantity_from_reasoning`) is not a decision. In a multi-turn chat it also left an
-    empty turn in the history every later week saw, so the whole session goes; a
-    single-turn reply has no history, so only the row goes.
+    A reply that is `truncated`, whose number was salvaged from inside its scratchpad
+    (`quantity_from_reasoning`), or that holds no usable number at all is not a decision.
+    In a multi-turn chat every later week saw that non-answer in its history, so the whole
+    session goes; a single-turn reply has no history, so only the row goes.
     """
     flags = [c for c in ("truncated", "quantity_from_reasoning") if c in df]
-    if not flags:
-        return df, "no truncation flags recorded; nothing excluded"
-    bad = df[flags].fillna(False).astype(bool).any(axis=1)
+    bad = df[flags].fillna(False).astype(bool).any(axis=1) | ~df.parse_ok.astype(bool)
     multi = df.setup == "multi_turn"
     tainted = set(df.loc[bad & multi, "session_id"])
     drop = bad | df.session_id.isin(tainted)
@@ -121,12 +119,17 @@ def poisson_fit(formula: str, data: pd.DataFrame):
         return None
 
 
-def summarize(df: pd.DataFrame) -> pd.DataFrame:
-    aggs = dict(mean_q=("quantity", "mean"), sd_q=("quantity", "std"),
-                n=("quantity", "size"), parse_rate=("parse_ok", "mean"))
-    if "reasoning_chars" in df:
+def summarize(kept: pd.DataFrame, asked: pd.DataFrame) -> pd.DataFrame:
+    """Per cell: quantity stats over the replies kept, parse rate over every reply asked."""
+    keys = ["condition", "persona", "price"]
+    aggs = dict(mean_q=("quantity", "mean"), sd_q=("quantity", "std"), n=("quantity", "size"))
+    if "reasoning_chars" in kept:
         aggs["mean_reasoning_chars"] = ("reasoning_chars", "mean")
-    return df.groupby(["condition", "persona", "price"]).agg(**aggs).reset_index()
+    out = kept.groupby(keys).agg(**aggs).reset_index()
+    rate = asked.groupby(keys).parse_ok.mean().rename("parse_rate").reset_index()
+    out = out.merge(rate, on=keys, how="left")
+    order = keys + ["mean_q", "sd_q", "n", "parse_rate"]
+    return out[order + [c for c in out.columns if c not in order]]
 
 
 def elasticities(ok: pd.DataFrame) -> pd.DataFrame:
@@ -733,7 +736,7 @@ def main() -> None:
         print(f"WARNING: {df.unit_mismatch.sum()} replies were converted from another "
               f"unit (flagged unit_mismatch); inspect them before trusting levels")
 
-    summary = summarize(df)
+    summary = summarize(df, raw)
     summary.to_csv(run_dir / "summary.csv", index=False)
     el = elasticities(ok)
     el.to_csv(run_dir / "elasticities.csv", index=False)

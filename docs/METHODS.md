@@ -68,9 +68,10 @@ turn_seed          = stable_int(cfg.seed, session_id, turn)
 trajectory shuffle = random.Random(stable_int(cfg.seed, "trajectory", traj, trial))
 ```
 
-Consequences to report: raising `n_trials` or resuming an interrupted run leaves existing
-trials **bit-identical**, and an order-dependent RNG would silently reshuffle already-
-collected data.
+Consequences to report: raising `n_trials` or resuming an interrupted run reuses every
+saved reply and gives existing trials the same seeds and price orders, where an
+order-dependent RNG would silently reshuffle already-collected data. A seed fixes the
+inputs to a call; whether it also fixes the reply depends on the backend (§4).
 
 **Paired randomness across personas** (`paired_random`, default on). The shuffle key omits
 the persona, so `mt-random-low-k` and `mt-random-high-k` see the *same* price order. This
@@ -334,9 +335,14 @@ Completions) or `status == "incomplete"` with `incomplete_details.reason ==
 > environment is specified by a committed `uv.lock`. Hosted models were accessed through an
 > OpenAI-compatible gateway with the official SDK. Per-call seeds and random price orders
 > are SHA-256 functions of session identity, so runs are resumable and extendable without
-> perturbing collected trials; random trajectories are paired across personas. Reasoning-model
-> rows (gpt-5-mini) carry no seed, because the Responses API exposes none, and are
-> reproducible only in distribution.
+> perturbing collected trials; random trajectories are paired across personas. Every
+> statistic and figure is regenerated exactly from the committed replies
+> (`scripts/reproduce.py analysis`). Regenerating the replies themselves is reproducible
+> only in distribution: gpt-5-mini rows carry no seed, because the Responses API exposes
+> none; gpt-4o-mini rows were seeded, but OpenAI treats seeds as best effort and does not
+> guarantee identical outputs; Qwen3 rows were seeded in vLLM, which should reproduce them
+> closely on the same vLLM version and GPU type but does not guarantee bit-identical
+> outputs, since batch composition can change floating-point results.
 
 ### Limitations to carry into the paper
 1. **Prompt anchoring dominates quantity levels.** With `(e.g., 0, 8, 16)` in the system
