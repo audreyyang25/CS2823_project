@@ -23,22 +23,22 @@ np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn]  0.0653 0.0649 0.
 == H2 deflationary vs inflationary at identical prices [high] ==
                                                            coef     se      p
 C(trajectory, Treatment('inflationary'))[T.deflationary] 0.1792 0.1294 0.1660
-  P=   3.00  infl=7600.00  defl=9544.75  MWU p=0.0536
-  P=   4.00  infl=5740.95  defl=7219.49  MWU p=0.0399
-  P=   5.00  infl=4622.76  defl=5784.75  MWU p=0.0301
-  P=   6.00  infl=3875.00  defl=4607.61  MWU p=0.0956
-  P=   8.00  infl=2879.87  defl=3026.39  MWU p=0.191
-  P=  10.00  infl=2376.86  defl=2230.25  MWU p=0.53
+  P=   3.00  infl=7600.00  defl=9544.75  MWU p=0.0536  defl buys more in 58% of pairs
+  P=   4.00  infl=5740.95  defl=7219.49  MWU p=0.0399  defl buys more in 59% of pairs
+  P=   5.00  infl=4622.76  defl=5784.75  MWU p=0.0301  defl buys more in 59% of pairs
+  P=   6.00  infl=3875.00  defl=4607.61  MWU p=0.0956  defl buys more in 57% of pairs
+  P=   8.00  infl=2879.87  defl=3026.39  MWU p=0.191  defl buys more in 56% of pairs
+  P=  10.00  infl=2376.86  defl=2230.25  MWU p=0.53  defl buys more in 53% of pairs
 
 == H2 deflationary vs inflationary at identical prices [low] ==
                                                            coef     se      p
 C(trajectory, Treatment('inflationary'))[T.deflationary] 0.0350 0.0453 0.4392
-  P=   3.00  infl=2039.91  defl=2184.02  MWU p=0.117
-  P=   4.00  infl=1529.92  defl=1627.36  MWU p=0.138
-  P=   5.00  infl=1223.95  defl=1296.82  MWU p=0.187
-  P=   6.00  infl=1019.96  defl=1080.55  MWU p=0.195
-  P=   8.00  infl=764.58  defl=809.99  MWU p=0.00162
-  P=  10.00  infl=611.97  defl=447.82  MWU p=0.00029
+  P=   3.00  infl=2039.91  defl=2184.02  MWU p=0.117  defl buys more in 53% of pairs
+  P=   4.00  infl=1529.92  defl=1627.36  MWU p=0.138  defl buys more in 53% of pairs
+  P=   5.00  infl=1223.95  defl=1296.82  MWU p=0.187  defl buys more in 53% of pairs
+  P=   6.00  infl=1019.96  defl=1080.55  MWU p=0.195  defl buys more in 53% of pairs
+  P=   8.00  infl=764.58  defl=809.99  MWU p=0.00162  defl buys more in 59% of pairs
+  P=  10.00  infl=611.97  defl=447.82  MWU p=0.00029  defl buys more in 37% of pairs
 
 == Constant-price drift over turns [high] (turn != 0 => history effect) ==
        coef     se      p

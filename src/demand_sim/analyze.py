@@ -212,9 +212,15 @@ def hypothesis_tests(ok: pd.DataFrame) -> str:
                 inf = gp[gp.trajectory == "inflationary"].quantity
                 dfl = gp[gp.trajectory == "deflationary"].quantity
                 if len(inf) and len(dfl):
-                    p = stats.mannwhitneyu(inf, dfl).pvalue if inf.nunique() + dfl.nunique() > 2 else np.nan
+                    # U / (pairs) is the share of (deflationary, inflationary) pairs in
+                    # which the deflationary chat bought more, ties counting half.
+                    if inf.nunique() + dfl.nunique() > 2:
+                        mwu = stats.mannwhitneyu(dfl, inf)
+                        p, wins = mwu.pvalue, mwu.statistic / (len(dfl) * len(inf))
+                    else:
+                        p = wins = np.nan
                     lines.append(f"  P={price:>7.2f}  infl={inf.mean():6.2f}  defl={dfl.mean():6.2f}  "
-                                 f"MWU p={p:.3g}")
+                                 f"MWU p={p:.3g}  defl buys more in {wins:.0%} of pairs")
             out.extend(lines)
 
     # Constant baseline: does quantity drift over turns at a fixed price?
