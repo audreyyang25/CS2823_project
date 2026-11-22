@@ -783,3 +783,16 @@ def test_every_run_matches_its_manifest_config():
         assert not config_differences(saved, dataclasses.asdict(cfg)), r.dir
         assert saved["model"]["name"] == r.model, r.dir
         assert saved["n_trials"] == cfg.n_trials, r.dir
+
+
+def test_config_extends_merges_mappings_and_replaces_lists(tmp_path):
+    """A child config overrides only what it lists; nested blocks merge, lists replace."""
+    from demand_sim.config import load_yaml
+
+    (tmp_path / "base").mkdir()
+    (tmp_path / "base" / "b.yaml").write_text(
+        "prices: [1, 2, 3]\nmodel: {name: a, temperature: 0.5}\n")
+    (tmp_path / "child.yaml").write_text(
+        "extends: base/b.yaml\nprices: [9]\nmodel: {name: b}\n")
+    assert load_yaml(tmp_path / "child.yaml") == {
+        "prices": [9], "model": {"name": "b", "temperature": 0.5}}

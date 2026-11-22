@@ -1,45 +1,11 @@
 # gpt-4o-mini prompted to reason before an 'ANSWER: n' line. The prompt differs from
 # every other arm, so this is a separate treatment (configs/README.md).
+extends: base/openai.yaml
 name: gpt-4o-mini-cot
-product: rice
-category: dry pantry staples
-
-units:
-  quantity_unit: ounces
-  quantity_aliases: [ounces, ounce, oz]
-  quantity_examples: "0, 8, 16"   # unused by every prompt; kept so saved runs still match
-  price_phrase: cents per ounce
-  price_aliases: [cents, cent]
-  convert_to_quantity: {pounds: 16.0, pound: 16.0, lbs: 16.0, lb: 16.0}  # flagged unit_mismatch
-
-personas:
-  low:
-    description: "low income, must be careful with discretionary spending"
-    annual_income: 12000      # $69/week for groceries
-    budget_fraction: 0.30
-    budget_period: week       # must match the weekly turns
-  high:
-    description: "high income, discretionary spending poses minimal constraint"
-    annual_income: 200000     # $462/week for groceries
-    budget_fraction: 0.12     # Engel's law: a smaller food share at high income
-    budget_period: week
-
-prices: [3, 4, 5, 6, 8, 10]   # cents/oz around a ~6c shelf price, roughly log-spaced
-constant_price: 6
-trajectories: [constant, inflationary, deflationary, random]
-setups: [single_turn, multi_turn]
-n_trials: 100
-seed: 0
 
 elicit_reasoning: true
 keep_reasoning_in_history: true   # with it off, the model stops reasoning by week 3
 
 model:
-  backend: openai
   name: gpt-4o-mini
-  base_url: https://go.apis.huit.harvard.edu/ais-openai-direct-comdev/v2/  # Harvard HUIT
-  api_key_header: api-key
-  temperature: 1.0
-  top_p: 1.0
   max_tokens: 512           # a reply cut off before its ANSWER: line has no quantity
-  max_concurrency: 16

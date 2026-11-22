@@ -18,8 +18,15 @@ in ounces at 3-10 cents per ounce, two income personas, four price paths over si
 weeks, single- and multi-turn, 100 trials (6000 calls per arm). Tests check that the
 grid is identical across arms and that each family differs only where it should.
 
-`smoke/` holds cheap shakeouts run before a full arm; they write to `results/smoke/`,
-which is not committed.
+Configs inherit with `extends:`: `base/experiment.yaml` holds the shared experiment,
+`base/openai.yaml` and `base/qwen3.yaml` add each family's model settings, and an arm lists
+only what is its own. Nested blocks such as `model:` merge; lists are replaced. To see
+everything an arm runs with:
+
+    python -m demand_sim.config configs/qwen3-8b-think.yaml
+
+`smoke/` holds cheap shakeouts, each extending the arm it tests; they write to
+`results/smoke/`, which is not committed.
 
 ## Why the settings are what they are
 

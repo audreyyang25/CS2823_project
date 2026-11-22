@@ -1,0 +1,35 @@
+# The experiment every arm shares: product, units, personas and the price grid.
+# Changing anything here changes every run; the manifest test then flags each saved
+# run that no longer matches its config.
+product: rice
+category: dry pantry staples
+
+units:
+  quantity_unit: ounces
+  quantity_aliases: [ounces, ounce, oz]
+  quantity_examples: "0, 8, 16"   # unused by every prompt; kept so saved runs still match
+  price_phrase: cents per ounce
+  price_aliases: [cents, cent]
+  convert_to_quantity: {pounds: 16.0, pound: 16.0, lbs: 16.0, lb: 16.0}  # flagged unit_mismatch
+
+personas:
+  low:
+    description: "low income, must be careful with discretionary spending"
+    annual_income: 12000      # $69/week for groceries
+    budget_fraction: 0.30
+    budget_period: week       # must match the weekly turns
+  high:
+    description: "high income, discretionary spending poses minimal constraint"
+    annual_income: 200000     # $462/week for groceries
+    budget_fraction: 0.12     # Engel's law: a smaller food share at high income
+    budget_period: week
+
+prices: [3, 4, 5, 6, 8, 10]   # cents/oz around a ~6c shelf price, roughly log-spaced
+constant_price: 6
+trajectories: [constant, inflationary, deflationary, random]
+setups: [single_turn, multi_turn]
+n_trials: 100
+seed: 0
+
+elicit_reasoning: false
+keep_reasoning_in_history: false

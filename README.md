@@ -18,6 +18,7 @@ reading the models' reasoning in `docs/findings/`.
 
 ```
 configs/                  one YAML per model arm; configs/<name>.yaml writes results/<name>/
+  base/                   settings the arms share, inherited via `extends:`
   smoke/                  cheap shakeouts, run before a full arm
 src/demand_sim/           the package: run the experiment, analyze it, judge the reasoning
 scripts/                  cross-run figures, and reproduce.py

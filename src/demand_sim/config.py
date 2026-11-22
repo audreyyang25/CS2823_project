@@ -121,8 +121,37 @@ class ExperimentConfig:
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "ExperimentConfig":
-        raw = yaml.safe_load(Path(path).read_text())
+        raw = load_yaml(path)
         model = ModelConfig(**raw.pop("model", {}))
         units = Units(**raw.pop("units", {}))
         personas = {k: Persona(**v) for k, v in (raw.pop("personas", {}) or {}).items()}
         return cls(model=model, units=units, personas=personas, **raw)
+
+
+def _merge(base: dict, override: dict) -> dict:
+    """`override` on top of `base`: nested mappings merge, everything else is replaced."""
+    out = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def load_yaml(path: str | Path) -> dict:
+    """A config's settings, with its `extends:` chain resolved (paths relative to the file)."""
+    path = Path(path)
+    raw = yaml.safe_load(path.read_text()) or {}
+    parent = raw.pop("extends", None)
+    return _merge(load_yaml(path.parent / parent), raw) if parent else raw
+
+
+if __name__ == "__main__":
+    import dataclasses
+    import sys
+
+    if len(sys.argv) != 2:
+        sys.exit("usage: python -m demand_sim.config <config.yaml>  (prints it fully resolved)")
+    resolved = dataclasses.asdict(ExperimentConfig.from_yaml(sys.argv[1]))
+    print(yaml.safe_dump(resolved, sort_keys=False), end="")
