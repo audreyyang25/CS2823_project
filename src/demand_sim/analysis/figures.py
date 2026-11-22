@@ -24,6 +24,7 @@ import pandas as pd
 from matplotlib.lines import Line2D
 
 from ..experiment.config import ExperimentConfig
+from ..layout import output
 from .analyze import drop_unstated, excluded_keys, load, poisson_fit
 from .runs import load_runs
 from .style import (ARM_MARKERS, FAMILY_COLORS, GRID, INK, MUTED, OTHER_COLOR, PERSONA_COLORS,
@@ -99,7 +100,7 @@ def save(fig, out: Path, name: str, dpi: int = 220):
 
 def judged(run):
     """A run's judge labels, minus the replies the analysis excludes."""
-    out = pd.read_csv(run.path / "judgements.csv")
+    out = pd.read_csv(output(run.path, "judgements.csv"))
     bad = excluded_keys(run.path)
     return out[[x not in bad for x in zip(out.session_id, out.turn)]]
 
@@ -112,7 +113,7 @@ def lead_multi_turn():
 
 def h2(run):
     """Deflationary-vs-inflationary (coef, se, p) per persona, from the run's tests.txt."""
-    txt = (run.path / "tests.txt").read_text(encoding="utf8")
+    txt = (output(run.path, "tests.txt")).read_text(encoding="utf8")
     out = {}
     for sec in re.split(r"\n(?===)", txt):
         if sec.strip().startswith("== H2"):
@@ -125,8 +126,8 @@ def h2(run):
 # ------------------------------------------------------------------ paper figures
 def fig_sensitivity_weekly(out: Path):
     """Single-turn vs week-by-week elasticity, lead model."""
-    el_lead = pd.read_csv(LEAD / "elasticities.csv")
-    weekly = pd.read_csv(LEAD / "weekly_elasticity.csv")
+    el_lead = pd.read_csv(output(LEAD, "elasticities.csv"))
+    weekly = pd.read_csv(output(LEAD, "weekly_elasticity.csv"))
     fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.3), sharey=True)
     for ax, persona in zip(axes, ["low", "high"]):
         c = PCOL[persona]
@@ -223,7 +224,7 @@ def fig_persona(out: Path):
     for ax, cond, ttl in [(axes[0], "single_turn", "(a) elasticity, single-turn"),
                           (axes[1], "multi_turn/random", "(b) elasticity, multi-turn random")]:
         for k, run in enumerate(ARMS):
-            e = pd.read_csv(run.path / "elasticities.csv")
+            e = pd.read_csv(output(run.path, "elasticities.csv"))
             for persona, off in [("low", h / 2), ("high", -h / 2)]:
                 r = e[(e.condition == cond) & (e.persona == persona)].iloc[0]
                 ax.barh(y[k] + off, r.elasticity, height=h, color=PCOL[persona], alpha=0.85,
@@ -238,7 +239,7 @@ def fig_persona(out: Path):
     axes[0].legend(frameon=False, fontsize=8, loc="lower left")
     ax = axes[2]
     for k, run in enumerate(ARMS):
-        s = pd.read_csv(run.path / "summary.csv")
+        s = pd.read_csv(output(run.path, "summary.csv"))
         c = s[s.condition == "multi_turn/constant"]
         q = {p: c[c.persona == p].mean_q.mean() for p in ("low", "high")}
         for persona, off in [("low", h / 2), ("high", -h / 2)]:
@@ -260,7 +261,7 @@ def fig_persona(out: Path):
 
 def fig_transition(out: Path):
     """Week-to-week (transition) elasticity by path, lead model."""
-    trans = pd.read_csv(LEAD / "transition_elasticity.csv")
+    trans = pd.read_csv(output(LEAD, "transition_elasticity.csv"))
     fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.3), sharey=True)
     for ax, persona in zip(axes, ["low", "high"]):
         for k, traj in enumerate(["inflationary", "deflationary", "random"]):
@@ -293,7 +294,7 @@ def fig_mechanism(out: Path):
     """(a) the lead model's strategies by condition; (b) elasticity implied by the stated
     spending target against the measured one, every judged arm. Also writes
     mechanism_points.csv and prints the agreement."""
-    judged_arms = [r for r in ARMS if (r.path / "judgements.csv").exists()]
+    judged_arms = [r for r in ARMS if (output(r.path, "judgements.csv")).exists()]
     fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.9), gridspec_kw={"width_ratios": [1.15, 1]})
     ax = axes[0]
     j = judged(LEAD_RUN)
@@ -330,7 +331,7 @@ def fig_mechanism(out: Path):
         name = run.label
         jj = judged(run)
         jj = jj[(jj.judge_parse_ok == True) & (jj.spend_target_usd > 0)]
-        el = pd.read_csv(run.path / "elasticities.csv")
+        el = pd.read_csv(output(run.path, "elasticities.csv"))
         for cname, cond in MECHANISM_CONDITIONS.items():
             for persona in ("low", "high"):
                 sub = jj[(jj.persona == persona) & ((jj.setup == "single_turn") if cname == "single"
@@ -367,7 +368,7 @@ def robustness_elasticity(out: Path):
     same numbers as a table (robustness_elasticity.csv)."""
     frames = []
     for i, run in enumerate(ARMS):
-        e = pd.read_csv(run.path / "elasticities.csv")
+        e = pd.read_csv(output(run.path, "elasticities.csv"))
         e["arm"], e["mode"], e["order"] = run.label, run.reasoning, i
         frames.append(e)
     df = pd.concat(frames, ignore_index=True)
@@ -491,7 +492,7 @@ def weekly_elasticity_thinking(out: Path, persona: str = "low"):
     fig, axes = plt.subplots(1, len(thinking), figsize=(10, 3.2), sharey=True)
     for ax, think in zip(axes, thinking):
         for mode, run in (("native", think), ("none", controls[think.model])):
-            w = pd.read_csv(run.path / "weekly_elasticity.csv")
+            w = pd.read_csv(output(run.path, "weekly_elasticity.csv"))
             w = w[w.persona == persona]
             off = -0.08 if mode == "none" else 0.08
             ax.fill_between(w.turn + off, w.ci_low, w.ci_high, color=c,

@@ -66,7 +66,9 @@ for RUN in $RUNS; do
   mkdir -p "$OUT"
   cp "$INPUT/responses.jsonl" "$OUT/"
   [[ -f "$INPUT/config.yaml" ]] && cp "$INPUT/config.yaml" "$OUT/"
-  [[ -f "$INPUT/judgements.jsonl" ]] && cp "$INPUT/judgements.jsonl" "$OUT/"
+  if [[ -f "$INPUT/judgements.jsonl" ]]; then  # resume a pass: judge.py skips these rows
+    mkdir -p "$OUT/judge" && cp "$INPUT/judgements.jsonl" "$OUT/judge/"
+  fi
 
   echo "=================== judging $RUN with $JUDGE ==================="
   # Labels are flushed per row, so a failed run keeps what it judged; carry on and

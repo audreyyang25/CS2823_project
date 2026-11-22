@@ -44,6 +44,7 @@ from pathlib import Path
 from ..experiment.backends import Backend, as_reply, make_backend
 from ..experiment.config import ExperimentConfig, ModelConfig
 from ..experiment.run import stable_int
+from ..layout import output
 
 # The strategy taxonomy, read off real scratchpads rather than invented. First drawn
 # from gpt-4o-mini-cot; revised after checking all five judged arms, where the judge
@@ -277,7 +278,7 @@ def judge_run(
     todo = [r for r in rows if reasoning_text(r) and r.get("quantity") is not None]
     skipped = len(rows) - len(todo)
 
-    out_path = run_dir / out_name
+    out_path = output(run_dir, "judgements.jsonl", make=True).with_name(out_name)
     done: set[tuple] = set()
     if out_path.exists():
         for line in out_path.open():
@@ -460,8 +461,8 @@ def main() -> None:
         return
 
     _, report = summarize(path, _excluded(args.run_dir))
-    (args.run_dir / "judge_report.txt").write_text(report, encoding="utf-8")
-    pd.read_json(path, lines=True).to_csv(args.run_dir / "judgements.csv", index=False)
+    output(args.run_dir, "judge_report.txt").write_text(report, encoding="utf-8")
+    pd.read_json(path, lines=True).to_csv(output(args.run_dir, "judgements.csv"), index=False)
     print("\n" + report)
     print(f"\nwrote {path.name}, judgements.csv and judge_report.txt in {args.run_dir}")
 

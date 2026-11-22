@@ -34,6 +34,7 @@ import pandas as pd
 import statsmodels.formula.api as smf
 from scipy import stats
 
+from ..layout import output
 from .style import (INK, MUTED, PERSONA_COLORS, PERSONAS, SINGLE_TURN_COLOR, TRAJECTORY_COLORS,
                     TRAJECTORY_LINESTYLES, TRAJECTORY_MARKERS, clean_axes, marks)
 
@@ -42,7 +43,7 @@ def load(run_dir: Path) -> pd.DataFrame:
     """One row per reply. Falls back to reasoning.csv, which holds every row and column
     this module needs when every reply carried reasoning, because the raw replies of the
     thinking runs are too large to commit."""
-    raw, sheet = run_dir / "responses.jsonl", run_dir / "reasoning.csv"
+    raw, sheet = run_dir / "responses.jsonl", output(run_dir, "reasoning.csv")
     if raw.exists():
         df = pd.read_json(raw, lines=True)
     elif not sheet.exists():
@@ -784,20 +785,23 @@ def main() -> None:
         print(f"WARNING: {df.unit_mismatch.sum()} replies were converted from another "
               f"unit (flagged unit_mismatch); inspect them before trusting levels")
 
+    def out(name: str) -> Path:
+        return output(run_dir, name, make=True)
+
     summary = summarize(df, raw)
-    summary.to_csv(run_dir / "summary.csv", index=False)
+    summary.to_csv(out("summary.csv"), index=False)
     el = elasticities(ok)
-    el.to_csv(run_dir / "elasticities.csv", index=False)
-    arc_elasticities(summary).to_csv(run_dir / "arc_elasticities.csv", index=False)
+    el.to_csv(out("elasticities.csv"), index=False)
+    arc_elasticities(summary).to_csv(out("arc_elasticities.csv"), index=False)
     # Written only when a scratchpad was actually captured, so a non-reasoning run
     # does not gain two empty files.
     # Diagnostics describe every reply, including the excluded ones.
     if "reasoning_chars" in raw and (raw.reasoning_chars > 0).any():
         sheet = reasoning_sheet(raw)
         if (run_dir / "responses.jsonl").exists():  # otherwise reasoning.csv is the input
-            sheet.to_csv(run_dir / "reasoning.csv", index=False)
+            sheet.to_csv(out("reasoning.csv"), index=False)
         quality = reasoning_quality(raw)
-        quality.to_csv(run_dir / "reasoning_quality.csv", index=False)
+        quality.to_csv(out("reasoning_quality.csv"), index=False)
         print(f"\nwrote reasoning.csv ({len(sheet)} scratchpads, "
               f"{sheet.reasoning_chars.sum() / 1e6:.1f}M chars)")
         print(quality.to_string(index=False, float_format="%.3f"))
@@ -805,25 +809,25 @@ def main() -> None:
             print("WARNING: scratchpads are hitting model.max_tokens; raise it and "
                   "rerun before reading any elasticity from this run")
     tests = f"# {excluded}\n\n" + hypothesis_tests(ok)
-    (run_dir / "tests.txt").write_text(tests)
+    out("tests.txt").write_text(tests)
     labels = axis_labels(run_dir)
     base = baselines(df)
     for mode, suffix in [("raw", ""), ("demeaned", "_demeaned"), ("ratio", "_ratio")]:
         for sharey, infix in [(True, ""), (False, "_own_y")]:
-            plot(summary, run_dir / f"demand_curves{infix}{suffix}.png", labels,
+            plot(summary, out(f"demand_curves{infix}{suffix}.png"), labels,
                  sharey=sharey, mode=mode, base=base)
     first = first_exposure(ok)
-    (run_dir / "first_exposure.txt").write_text(first)
+    out("first_exposure.txt").write_text(first)
 
     weekly, weekly_txt = weekly_elasticity(ok)
     trans, trans_txt = transition_elasticity(ok)
-    weekly.to_csv(run_dir / "weekly_elasticity.csv", index=False)
-    trans.to_csv(run_dir / "transition_elasticity.csv", index=False)
+    weekly.to_csv(out("weekly_elasticity.csv"), index=False)
+    trans.to_csv(out("transition_elasticity.csv"), index=False)
     dynamics = weekly_txt + "\n" + trans_txt
-    (run_dir / "elasticity_dynamics.txt").write_text(dynamics)
+    out("elasticity_dynamics.txt").write_text(dynamics)
     model = model_name(run_dir)
-    plot_weekly(weekly, run_dir / "weekly_elasticity.png", model)
-    plot_transitions(trans, run_dir / "transition_elasticity.png", model)
+    plot_weekly(weekly, out("weekly_elasticity.png"), model)
+    plot_transitions(trans, out("transition_elasticity.png"), model)
 
     print("\nConstant-elasticity fits (Poisson GLM):")
     print(el.to_string(index=False, float_format="%.3f"))

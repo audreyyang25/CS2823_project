@@ -104,6 +104,7 @@ def test_analysis_recovers_the_mock_and_finds_nothing_it_lacks(tmp_path, monkeyp
     import pandas as pd
 
     from demand_sim.analysis import analyze
+    from demand_sim.layout import output
 
     run(mock_config(n_trials=40), tmp_path)  # seeded, so the numbers never change
     monkeypatch.setattr(sys, "argv", ["analyze", str(tmp_path)])
@@ -112,18 +113,18 @@ def test_analysis_recovers_the_mock_and_finds_nothing_it_lacks(tmp_path, monkeyp
     for name in ["summary.csv", "elasticities.csv", "arc_elasticities.csv", "tests.txt",
                  "first_exposure.txt", "weekly_elasticity.csv", "transition_elasticity.csv",
                  "elasticity_dynamics.txt", "weekly_elasticity.png", "transition_elasticity.png"]:
-        assert (tmp_path / name).exists(), name
-    assert len(list(tmp_path.glob("demand_curves*.png"))) == 6
+        assert output(tmp_path, name).exists(), name
+    assert len(list((tmp_path / "demand").glob("demand_curves*.png"))) == 6
 
     truth = {"low": -2.0, "high": -0.5}
-    el = pd.read_csv(tmp_path / "elasticities.csv").set_index(["condition", "persona"])
+    el = pd.read_csv(output(tmp_path, "elasticities.csv")).set_index(["condition", "persona"])
     conditions = ["single_turn", "multi_turn/random", "multi_turn/random (weeks 2-6)",
                   "multi_turn/inflationary", "multi_turn/deflationary"]
     for cond in conditions:
         for persona, eps in truth.items():
             assert abs(el.loc[(cond, persona), "elasticity"] - eps) < 0.2, (cond, persona)
 
-    tests = (tmp_path / "tests.txt").read_text()
+    tests = output(tmp_path, "tests.txt").read_text()
     for persona in truth:
         for weeks in ["", " (weeks 2-6)"]:  # no history effect: the interaction is ~0
             block = _section(tests, f"H1 single vs multi-turn{weeks} elasticity [{persona}]")
@@ -137,7 +138,7 @@ def test_analysis_recovers_the_mock_and_finds_nothing_it_lacks(tmp_path, monkeyp
         coef, se = _coef(_section(tests, f"Constant-price drift over turns [{persona}]"), "turn")
         assert abs(coef) < 3 * se, (persona, coef, se)  # no drift over the weeks
 
-    first = (tmp_path / "first_exposure.txt").read_text()
+    first = output(tmp_path, "first_exposure.txt").read_text()
     for persona, eps in truth.items():
         block = _section(first, f"Week-1 quantity by starting trajectory [{persona}]")
         week1 = float(re.search(r"week 1, all trajectories pooled\s+eps =\s+(\S+)", block).group(1))

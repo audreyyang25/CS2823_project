@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from demand_sim.analysis.runs import load_runs  # noqa: E402
+from demand_sim.layout import output  # noqa: E402
 
 
 def step(title: str, *args: str) -> bool:
@@ -40,11 +41,12 @@ def check() -> bool:
 def analysis() -> bool:
     ok, skipped = True, []
     for run in load_runs(ROOT / "results"):
-        if not any((run.path / f).exists() for f in ("responses.jsonl", "reasoning.csv")):
+        if not ((run.path / "responses.jsonl").exists()
+                or output(run.path, "reasoning.csv").exists()):
             skipped.append(run.dir)
             continue
         ok &= step(f"analyze {run.dir}", "-m", "demand_sim.analysis.analyze", str(run.path))
-        if (run.path / "judgements.jsonl").exists():
+        if output(run.path, "judgements.jsonl").exists():
             ok &= step(f"judge report {run.dir}", "-m", "demand_sim.judging.judge_report",
                        str(run.path))
     ok &= step("figures", "-m", "demand_sim.analysis.figures")
