@@ -1,0 +1,145 @@
+"""demand_sim.analysis: the estimators, checked against the mock consumer."""
+
+import json
+import re
+
+from demand_sim.experiment.run import run
+from helpers import mock_config
+
+
+def test_mock_demand_is_downward_sloping_and_persona_split(tmp_path):
+    """The mock is the oracle for analyze.py: low income must be the elastic one."""
+    run(mock_config(n_trials=40), tmp_path)
+    rows = [json.loads(line) for line in (tmp_path / "responses.jsonl").open()]
+
+    def mean_at(persona, price):
+        qs = [r["quantity"] for r in rows
+              if r["persona"] == persona and r["price"] == price and r["setup"] == "single_turn"]
+        return sum(qs) / len(qs)
+
+    for persona in ("low", "high"):
+        assert mean_at(persona, 3) > mean_at(persona, 10)
+    # eps = -2 vs -0.5: low income's quantity must fall far harder over the same range.
+    low_ratio = mean_at("low", 10) / mean_at("low", 3)
+    high_ratio = mean_at("high", 10) / mean_at("high", 3)
+    assert low_ratio < high_ratio
+
+
+def test_weekly_and_transition_elasticity_recover_the_mock(tmp_path):
+    """The mock has no history effects: every week and every step must give its true eps."""
+    from demand_sim.analysis.analyze import load, transition_elasticity, weekly_elasticity
+
+    run(mock_config(n_trials=60), tmp_path)
+    ok = load(tmp_path)
+    ok = ok[ok.parse_ok].assign(quantity=lambda d: d.quantity.astype(int))
+    truth = {"low": -2.0, "high": -0.5}
+
+    weekly, _ = weekly_elasticity(ok)
+    assert sorted(weekly.turn.unique()) == [1, 2, 3, 4, 5, 6]
+    for persona, g in weekly.groupby("persona"):
+        assert (g.elasticity - truth[persona]).abs().max() < 0.35, g
+
+    trans, text = transition_elasticity(ok)
+    assert set(trans.trajectory) == {"inflationary", "deflationary", "random"}
+    assert set(trans.step) == {"1->2", "2->3", "3->4", "4->5", "5->6"}
+    for persona, g in trans.groupby("persona"):
+        assert abs(g.elasticity.median() - truth[persona]) < 0.2, g
+    assert "Drift at constant price" in text
+
+
+def test_previous_week_join_skips_a_missing_week():
+    """A dropped (unparsed) week must leave a gap, not pair week 4 with week 2."""
+    import pandas as pd
+
+    from demand_sim.analysis.analyze import with_previous_week
+
+    mt = pd.DataFrame({"session_id": ["s"] * 3, "turn": [1, 2, 4], "price": [3, 4, 6],
+                       "quantity": [10, 9, 7], "prev_price": [None, 3, 5]})
+    out = with_previous_week(mt).set_index("turn")
+    assert out.loc[2, "prev_price"] == 3 and out.loc[2, "prev_quantity"] == 10
+    assert pd.isna(out.loc[4, "prev_quantity"])
+
+
+def test_unstated_quantity_drops_its_session_but_only_its_row_single_turn():
+    import pandas as pd
+
+    from demand_sim.analysis.analyze import drop_unstated
+
+    # mt-a: cut off in week 2. mt-c: week 3 has no number. Both go whole; mt-b stays.
+    # st-1 is cut off, st-2 salvaged from reasoning, st-3 unparsed: each loses only itself.
+    df = pd.DataFrame({
+        "session_id": ["mt-a"] * 3 + ["mt-b"] * 3 + ["mt-c"] * 3 + ["st-1", "st-2", "st-3", "st-4"],
+        "setup": ["multi_turn"] * 9 + ["single_turn"] * 4,
+        "truncated": [False, True] + [False] * 7 + [True, False, False, False],
+        "quantity_from_reasoning": [False] * 10 + [True, False, False],
+        "parse_ok": [True] * 8 + [False] + [True, True, False, True],
+    })
+    kept, note = drop_unstated(df)
+    assert list(kept.session_id) == ["mt-b"] * 3 + ["st-4"]
+    assert "2 multi-turn sessions" in note
+
+
+def _section(text: str, title: str) -> str:
+    """The `== title ... ==` block of an analyze.py text report."""
+    return next(s for s in ("\n" + text).split("\n== ") if s.startswith(title))
+
+
+def _coef(block: str, term: str) -> tuple[float, float]:
+    """(coef, se) of the first coefficient row whose name contains `term`. A row is
+    `name coef se p`, and a name can contain spaces, so it is everything before the
+    last three fields."""
+    rows = [l.rsplit(None, 3) for l in block.splitlines()[1:] if len(l.split()) >= 4]
+    name, coef, se, _ = next(r for r in rows if term in r[0])
+    return float(coef), float(se)
+
+
+def test_analysis_recovers_the_mock_and_finds_nothing_it_lacks(tmp_path, monkeypatch):
+    """The mock consumer has known elasticities (-2 low income, -0.5 high) and no memory,
+    so no history, path or drift effects. Run on it, every estimate the paper reports
+    must recover the first and find none of the second: an estimator bug that invents a
+    path or history effect would show up here, where the true effect is zero."""
+    import sys
+
+    import numpy as np
+    import pandas as pd
+
+    from demand_sim.analysis import analyze
+    from demand_sim.layout import output
+
+    run(mock_config(n_trials=40), tmp_path)  # seeded, so the numbers never change
+    monkeypatch.setattr(sys, "argv", ["analyze", str(tmp_path)])
+    analyze.main()
+
+    for name in ["summary.csv", "elasticities.csv", "arc_elasticities.csv", "tests.txt",
+                 "first_exposure.txt", "weekly_elasticity.csv", "transition_elasticity.csv",
+                 "elasticity_dynamics.txt", "weekly_elasticity.png", "transition_elasticity.png"]:
+        assert output(tmp_path, name).exists(), name
+    assert len(list((tmp_path / "demand").glob("demand_curves*.png"))) == 6
+
+    truth = {"low": -2.0, "high": -0.5}
+    el = pd.read_csv(output(tmp_path, "elasticities.csv")).set_index(["condition", "persona"])
+    conditions = ["single_turn", "multi_turn/random", "multi_turn/random (weeks 2-6)",
+                  "multi_turn/inflationary", "multi_turn/deflationary"]
+    for cond in conditions:
+        for persona, eps in truth.items():
+            assert abs(el.loc[(cond, persona), "elasticity"] - eps) < 0.2, (cond, persona)
+
+    tests = output(tmp_path, "tests.txt").read_text()
+    for persona in truth:
+        for weeks in ["", " (weeks 2-6)"]:  # no history effect: the interaction is ~0
+            block = _section(tests, f"H1 single vs multi-turn{weeks} elasticity [{persona}]")
+            coef, se = _coef(block, "[T.multi_turn]")
+            assert abs(coef) < 3 * se, (persona, weeks, coef, se)
+        block = _section(tests, f"H2 deflationary vs inflationary at identical prices [{persona}]")
+        coef, _ = _coef(block, "[T.deflationary]")  # no path effect: premium ~1x
+        assert 0.85 < np.exp(coef) < 1.15, (persona, np.exp(coef))
+        wins = [int(w) for w in re.findall(r"defl buys more in (\d+)% of pairs", block)]
+        assert len(wins) == 6 and all(30 <= w <= 70 for w in wins), (persona, wins)
+        coef, se = _coef(_section(tests, f"Constant-price drift over turns [{persona}]"), "turn")
+        assert abs(coef) < 3 * se, (persona, coef, se)  # no drift over the weeks
+
+    first = output(tmp_path, "first_exposure.txt").read_text()
+    for persona, eps in truth.items():
+        block = _section(first, f"Week-1 quantity by starting trajectory [{persona}]")
+        week1 = float(re.search(r"week 1, all trajectories pooled\s+eps =\s+(\S+)", block).group(1))
+        assert abs(week1 - eps) < 0.3, (persona, week1)

@@ -1,201 +1,185 @@
 # LLM consumer demand curves
 
-An LLM role-plays a consumer with an income persona and decides how much of a
-non-perishable, storable product to buy at each price. The pilot buys **rice in ounces
-at prices in cents per ounce** (~6 c/oz is a normal shelf price; the grid spans 3-10).
-We fit demand curves and price elasticities across:
+An LLM role-plays a consumer with an income persona and decides how much rice to buy,
+in ounces, at prices of 3-10 cents per ounce. From its answers we fit demand curves and
+price elasticities, and ask how they depend on:
 
-- **Setup:** single-turn (each price in a fresh chat) vs. multi-turn (one chat, "next week…")
-- **Price trajectory:** constant, inflationary (ascending), deflationary (descending), random (shuffled)
+- **Setup:** single-turn (each price in a fresh chat) vs. multi-turn (one chat over six weeks)
+- **Price path:** constant, inflationary, deflationary, or random
 - **Persona:** low vs. high income
+- **Model and reasoning:** gpt-5-mini (the lead arm), gpt-4o-mini with and without prompted
+  reasoning, and Qwen3-4B/8B/14B with thinking on and off
 
-Prompts follow prompt 2 of Gui & Toubia (2023); see `src/demand_sim/prompts.py`.
-
-**Status:** the pipeline runs end to end on C3 (Qwen2.5-3B-Instruct on an L40S, 8/8 replies
-parsed). The 600-call pilot has not been run. Open experimental problems — prompt anchoring,
-the model's missing sense of scale, and budgets that either force or flatten elasticity — are
-listed with evidence at the end of `CLAUDE.md`.
+Prompts follow prompt 2 of Gui & Toubia (2023); see `src/demand_sim/experiment/prompts.py`. The arms
+are described in `configs/README.md`, the method in `docs/METHODS.md`, and the findings from
+reading the models' reasoning in `docs/findings/`.
 
 ## Layout
 
 ```
-configs/pilot.yaml        full grid (600 calls); configs/smoke.yaml is an 8-call shakeout
+configs/                  one YAML per model arm; configs/<name>.yaml writes results/<name>/
+  base/                   settings the arms share, inherited via `extends:`
+  smoke/                  cheap shakeouts, run before a full arm
 src/demand_sim/
-  prompts.py              system/user templates, integer parsing
-  trajectories.py         price paths
-  backends.py             vllm (offline GPU) | openai (any compatible API) | mock
-  run.py                  builds sessions, runs turns in lockstep batches, writes JSONL
-  analyze.py              Poisson-GLM elasticities, arc elasticities, hypothesis tests, plots
-run.sh, .c3               C3 batch job entry point / config
-c3env/                    pyproject.toml + uv.lock for the environment C3 builds
+  experiment/             config, prompts, price paths, model backends, run the grid
+  analysis/               analyze a run; every cross-run figure; the run list and plot style
+  judging/                the LLM judge over the reasoning, and its report
+scripts/                  reproduce.py: check the pipeline, rebuild every result
+results/
+  runs.yaml               every run: model, role, C3 job (checked against configs by a test)
+  <name>/                 one run: replies, analysis outputs, judge labels
+  figures/                cross-run and paper figures (see figures/README.md)
+docs/                     METHODS.md and findings
+run.sh, judge.sh, .c3     C3 GPU job entry points and job config
+TODO.md                   open tasks
+c3env/                    the environment C3 builds for those jobs (vLLM)
 ```
 
-## Running
+## Setup
 
-### Full 10-trial pilot: exact commands
+```bash
+pip install -e ".[analysis,dev]"      # add ,openai to rerun the OpenAI arms
+```
 
-Both run the same 600-call grid: 6 prices x 2 personas x 10 trials single-turn (120 calls)
-plus 4 trajectories x 2 personas x 10 trials x 6 weeks multi-turn (480 calls).
+## Reproducing the results
 
-**A. OpenAI models via the Harvard HUIT gateway (`configs/pilot_huit.yaml`, gpt-4o-mini),
-from the repo root in PowerShell:**
+There are three levels. The first two need no model calls and cost nothing.
+
+**1. Check the pipeline** (about a minute). Runs the tests, then the full experiment
+against a synthetic consumer with known elasticities (−2 low income, −0.5 high income), and
+analyzes it:
+
+```bash
+python scripts/reproduce.py check
+```
+
+**2. Rebuild every result from the committed replies** (a few minutes). Reruns the
+analysis of every run, the judge reports, and every figure, then lists any file under
+`results/` that no longer matches the committed version (ideally none):
+
+```bash
+python scripts/reproduce.py analysis
+```
+
+The committed results were made with Python 3.11, pandas 3.1.0, numpy 2.4.6, scipy
+1.17.1, statsmodels 0.15.0 and matplotlib 3.11.2. Other versions should give the same
+statistics, but figures may differ by a few pixels, which `git status` will show.
+
+The Qwen3 runs' raw replies are too large to commit. The thinking arms are rebuilt from
+`reasoning.csv`, which holds every reply. The no-thinking arms (`qwen3-*-direct`) and
+`figures/spend_vs_price.png` are skipped, and their committed outputs are kept. Those
+outputs also lack the weeks 2-6 estimates, and predate the rule that drops conversations
+with an unusable reply, which affects
+`qwen3-4b-direct`: its 4 unparsed multi-turn replies (random path) would drop up to 4
+conversations once the raw replies are available to rerun it.
+
+**3. Rerun the experiments** (costs money; see below).
+
+## Rerunning the experiments
+
+A run is resumable: rerunning the same command into the same folder makes only the
+missing calls, and a different config into an existing folder is refused. Run the smoke
+config first; it prints token totals, so you can price the full run before paying for it.
+
+### OpenAI arms (Harvard HUIT gateway)
+
+The key goes in `OPENAI_API_KEY`. In PowerShell, from `.env.local`:
+
 ```powershell
-pip install -e ".[openai,analysis,dev]"
-
-# Load the key from .env.local (or: $env:OPENAI_API_KEY = "<your key>")
 Get-Content .env.local | Where-Object { $_ -match '^OPENAI_API_KEY=' } |
   ForEach-Object { $env:OPENAI_API_KEY = ($_ -split '=', 2)[1].Trim() }
-
-# 1. Smoke test first (8 calls): check the replies parse
-python -m demand_sim.run --config configs/smoke_huit.yaml --out results/smoke-huit
-python -m demand_sim.analyze results/smoke-huit
-
-# 2. Full pilot (600 calls, ~1 min, a few cents)
-python -m demand_sim.run --config configs/pilot_huit.yaml --out results/pilot-huit
-python -m demand_sim.analyze results/pilot-huit
-```
-If step 2 is interrupted or ends `INCOMPLETE`, run the same command again; it finishes
-only the missing calls. To try another model, change `model.name` in `pilot_huit.yaml`
-**and** use a new `--out` folder (a folder refuses a changed config).
-
-**A2. Reasoning arms on HUIT** (same grid, paired random, 100 trials). Run the 1-trial smoke
-first: it prints token totals, so you can price the full run (~100x) before paying for it.
-```powershell
-# gpt-4o-mini PROMPTED to reason (visible reasoning in the `reasoning` column)
-python -m demand_sim.run --config configs/pilot_huit_cot_4omini.yaml --out results/smoke-cot-4omini --n-trials 1
-python -m demand_sim.run --config configs/pilot_huit_cot_4omini.yaml --out results/pilot-huit-paired-cot-4omini --n-trials 100
-python -m demand_sim.analyze results/pilot-huit-paired-cot-4omini
-
-# gpt-5-mini, a reasoning model at effort "low" (summaries in `reasoning_summary`)
-python -m demand_sim.run --config configs/pilot_huit_gpt5mini_low.yaml --out results/smoke-gpt5mini-low --n-trials 1
-python -m demand_sim.run --config configs/pilot_huit_gpt5mini_low.yaml --out results/pilot-huit-paired-gpt5mini-low --n-trials 100
-python -m demand_sim.analyze results/pilot-huit-paired-gpt5mini-low
 ```
 
-**B. Qwen2.5-3B-Instruct with vLLM on C3 (`configs/pilot.yaml`):**
-```powershell
-# 1. In run.sh, change the ACTIVE_CONFIG line to:
-#      ACTIVE_CONFIG="configs/pilot.yaml"
-#    (C3 cannot receive env vars, so this edit is the only way to pick the config.)
+Then, for each of `gpt-5-mini-think-low`, `gpt-4o-mini-cot` and `gpt-4o-mini-direct`:
 
-# 2. Make sure no old results get uploaded, so the job starts from scratch
-Remove-Item -Recurse -Force c3_resume/pilot -ErrorAction SilentlyContinue
-
-# 3. Submit, wait for it to finish, and download the results
-c3 deploy -f --storage=legacy
-c3 pull <job-id>
-
-# 4. Analyse
-python -m demand_sim.analyze <job-id>/artifacts/pilot
-```
-If the job fails partway, resume it: `Copy-Item -Recurse -Force <job-id>/artifacts/pilot
-c3_resume/pilot`, deploy again, pull the new job, and analyse its `artifacts/pilot`.
-
-**Locally, no GPU (mock consumer, checks the pipeline):**
 ```bash
-pip install -e ".[analysis,dev]"
-pytest
-python -m demand_sim.run --config configs/pilot.yaml --out results/mock --backend mock
-python -m demand_sim.analyze results/mock
+python -m demand_sim.experiment.run --config configs/smoke/gpt-4o-mini-direct.yaml --out results/smoke/gpt-4o-mini-direct
+python -m demand_sim.experiment.run --config configs/gpt-5-mini-think-low.yaml --out results/gpt-5-mini-think-low
+python -m demand_sim.analysis.analyze results/gpt-5-mini-think-low
 ```
 
-**Interrupted, or want more trials?** Rerun the same command with the same `--out`. Saved
-replies are kept and only missing calls are made; `--n-trials 100` extends a 10-trial run
-to 100 (the original 10 are reused unchanged). A different config into the same directory
-is refused.
+### Qwen3 arms (vLLM on a C3 GPU)
 
-**On C3 (vLLM on one L40S):**
+C3 runs batch jobs, not an API: `run.sh` loads each model with vLLM inside the job.
+Read `.claude/skills/c3/SKILL.md` before deploying; it records C3 behaviour that is not in
+its docs.
+
+1. In `run.sh`, set `ACTIVE_CONFIGS` to the configs for this job. C3 cannot pass
+   environment variables into a job, so this edit is the only way to choose. A thinking
+   arm takes one job per size (4B ~30 min, 8B ~70 min, 14B ~105 min on an L40). The three
+   `-direct` arms fit one job (~7 min).
+2. Deploy and download: `c3 deploy -f --storage=legacy`, then `c3 pull <job-id>`.
+3. Copy `<job-id>/artifacts/<name>/` to `results/<name>/`, then
+   `python -m demand_sim.analysis.analyze results/<name>`.
+
+If a job stops partway, copy its pulled folder to `c3_resume/<name>/` and deploy again; the
+job makes only the missing calls. Delete `c3_resume/` afterwards: a folder left there makes
+the next job of that config resume from it.
+
+### The judge (LLM reading the reasoning)
+
+`judge.py` labels each reply's reasoning with Llama-3.1-8B-Instruct on C3. Stage the run
+(`.c3ignore` keeps `results/` out of the upload), point `.c3` at `judge.sh`, and set
+`ACTIVE_RUN` in `judge.sh`:
+
 ```bash
-c3 deploy -f --storage=legacy        # --storage=legacy is REQUIRED (see below)
-c3 pull <job-id>
-python -m demand_sim.analyze <job-id>/artifacts/<config-name>
+python scripts/stage_judge.py <name> ...   # rebuilds Qwen3 inputs from reasoning.csv
+c3 deploy -f --storage=legacy              # with `script: judge.sh` in .c3
+c3 pull <job-id>                           # then copy judgements.jsonl into results/<name>/judge/
+python -m demand_sim.judging.judge_report results/<name>
 ```
 
-**Resuming or extending on C3.** A job keeps nothing from earlier jobs, so the earlier
-results have to be uploaded with the repo. Copy the pulled run folder to
-`c3_resume/<config-name>/` and deploy again; the job starts from it and makes only the
-missing calls. To add trials, raise `n_trials` in the config as well. Each pull then holds
-the full combined run, so replace `c3_resume/<config-name>/` with the newest pull every time.
-```powershell
-Copy-Item -Recurse -Force <job-id>/artifacts/pilot c3_resume/pilot
-c3 deploy -f --storage=legacy
+Delete `c3_judge/` once the pass is pulled; a test fails if it is ever committed.
+
+## Outputs of one run (`results/<name>/`)
+
+The run itself sits at the top; everything derived from it is grouped by topic
+(`src/demand_sim/layout.py` holds the map, and new runs follow it automatically).
+
 ```
-Delete `c3_resume/<config-name>/` to start that config from scratch.
+config.yaml           the settings the run used, as resolved at the time
+responses.jsonl       one row per reply: price, parsed quantity, reasoning, the raw reply,
+                      parse flags, token counts (key on session_id + turn; not committed
+                      for the Qwen3 runs)
+transcripts.jsonl     one line per conversation: exactly the messages the model saw
+demand/               what was bought
+  summary.csv           mean, spread and count per condition x persona x price; parse rate
+  demand_curves*.png    demand curves: raw, minus the constant-path level, ratio to it;
+                        shared or own y-axis per persona
+elasticity/           how purchases respond to price
+  elasticities.csv      eps per condition x persona, all weeks and weeks 2-6
+  arc_elasticities.csv  eps between adjacent prices
+  tests.txt             single vs multi-turn (H1), path premium and win rates (H2),
+                        drift at a constant price, persona difference (H3)
+  first_exposure.txt    week 1 only: quantities and elasticity by starting price
+  weekly_elasticity.*   eps for each week, random path
+  transition_elasticity.*   eps for each week-to-week step
+  elasticity_dynamics.txt   tests on the weekly numbers (equal weeks, trend, last week's price)
+reasoning/            runs whose replies carry reasoning
+  reasoning.csv         every reply with its reasoning text
+  reasoning_quality.csv share with reasoning, its length, how often it was cut off
+judge/                the LLM judge's reading of the reasoning
+  judgements.jsonl      one label per reply (judgements.csv: the same as a table)
+  judge_report.txt      strategy shares and how often the stated budget explains the quantity
+```
 
-vLLM still does the inference, but it is installed by C3's `python:` mode from
-`c3env/uv.lock` — there is no Docker image, and no virtualenv to create locally. C3 builds
-that environment on a CPU worker that has network and caches it between jobs.
+## How the analysis works
 
-Three C3 facts that are not in its docs and were established by probe; `CLAUDE.md` has the
-full detail and the evidence:
-
-- **`--storage=legacy` on every deploy.** `.c3` pins `provider: nextgen`, the provider whose
-  jobs can reach huggingface.co, and nextgen supports only legacy storage. Without the flag
-  the deploy is refused.
-- **Which config runs is set in `run.sh`**, via `ACTIVE_CONFIG`. C3 cannot pass an environment
-  variable into a job, so `CONFIG=... c3 deploy` sets it only in your local shell and the job
-  falls back to the default. `MODEL=...` is likewise a local-run override only.
-- **vLLM is pinned to 0.19.1** because the hosts have a CUDA 12.2 driver; 0.20.0+ ships a
-  CUDA 13 torch that fails to load.
-
-Gated models (e.g. Llama) need `HF_TOKEN` in a `.env` file. C3 uploads it and `run.sh` sources
-it, but note that this sends the token to C3.
-
-**Against an OpenAI-compatible server** (e.g. `vllm serve`, or a frontier API for final
-validation): set `model.backend: openai`, `model.base_url`, and `model.api_key_env`.
-
-## Outputs (per run directory)
-
-- `responses.jsonl`: one row per (session, turn), with price, prev_price, parsed `quantity`,
-  `reasoning`, `answer_text`, `raw_response`, `truncated`, seed, and for API backends
-  `input_tokens` / `output_tokens` / `reasoning_tokens`, `hit_token_limit` and (reasoning
-  models) `reasoning_summary`. Written as each reply
-  arrives; **row order is by turn, completion order within a turn**; key on `session_id` + `turn`.
-- `transcripts.jsonl`: one line per session — the `messages` the model actually saw, plus a
-  `turns` list giving each week split into price / reasoning / answer / quantity
-- after `analyze`: `summary.csv`, `elasticities.csv`, `arc_elasticities.csv`, `tests.txt`, `demand_curves.png` (personas on one shared y scale) and
-  `demand_curves_own_y.png` (each persona's y-axis fitted to its own data); each also comes as
-  `_demeaned` (minus q0, the persona's `multi_turn/constant` mean at the reference price) and
-  `_ratio` (divided by q0, log-log, with ε = 0 and ε = −1 guides through q0);
-  `first_exposure.txt` (week-1 quantities and elasticity; see `FIRST_EXPOSURE.md`)
-
-## Design notes
-
-- **Single-turn is deduplicated by price.** An isolated query doesn't know which trajectory it
-  "belongs" to, so each distinct price level is queried `n_trials` times per persona.
-- **Inflationary and deflationary use the same price levels**, so H2 compares quantities at
-  identical prices (price fixed effects + per-price Mann-Whitney tests).
-- **Random trajectory** (the 4th pattern) breaks the price/turn correlation in the
-  monotone paths. That helps separate a "budget depletion over weeks" effect from price.
-  The constant trajectory directly measures drift over turns.
-- **Elasticity** comes from `log E[q] = a + ε log P` (Poisson GLM), which handles `q = 0`.
-  SEs are clustered by session.
-- `temperature: 1.0` with per-call seeds gives variation across the N trials while staying reproducible.
-- **Personas carry a derived budget**, not hand-written text: `annual_income / periods_per_year
-  * budget_fraction`. `budget_period` must match the turn cadence (weekly), or a monthly budget
-  is handed to the model afresh every week. `budget_fraction` is per-persona so Engel's law can
-  be modelled — and it decides whether the constraint binds at all: at 0.30 the high persona
-  was perfectly flat and yielded no elasticity, so it is now 0.12. The prompt says the budget
-  covers ALL groceries, because a budget binding on the test product alone forces unit
-  elasticity by arithmetic.
-- **Units live in `units:`**, not in hard-coded strings, because moving from dollars-per-toy to
-  cents-per-ounce changes prompt wording, reply parsing and the mock's calibration together.
-  `quantity_examples` used to appear in the system prompt as the answer format and **dominated
-  the results** — with `(e.g., 0, 8, 16)`, 6/8 smoke replies were exactly 8 or 16. It has been
-  removed from the default prompt and now feeds only the `elicit_reasoning` template, where it
-  remains an anchor.
-- **Cents pricing makes parsing harder than dollars did.** With no `$`, "I'll buy 32 ounces at
-  6 cents" has two bare integers. Extraction therefore prefers, in order: an explicit `ANSWER: n`,
-  a number carrying the quantity unit (`32 ounces`, `32 oz`), a number in a convertible unit
-  (`2 pounds` -> 32, flagged `unit_mismatch`), then the last integer no price word follows.
-  Check the `unit_mismatch` count before trusting quantity levels.
-- **Chain of thought** is always stored apart from the number. `reasoning` holds `<think>`-style
-  scratchpads (closed, unclosed, or closing-tag-only) and any prose before an `ANSWER:` line;
-  `answer_text` is what remains. `truncated` flags a scratchpad cut off by `max_tokens`, and
-  `quantity_from_reasoning` flags a number that had to be read out of the scratchpad because
-  nothing was left outside it — filter those out before analysis.
-- The default prompt demands a bare integer, so `reasoning` is usually empty. Set
-  `elicit_reasoning: true` (and raise `max_tokens`) for a CoT treatment, or point
-  `model.name` at a thinking model. Either way `keep_reasoning_in_history: false` drops the
-  scratchpad from the context the later weeks see, so the multi-turn history stays comparable
-  to a non-reasoning run; set it true to study reasoning that compounds across weeks.
+- **Elasticity** comes from a Poisson GLM, `log E[q] = a + ε log P`, which handles `q = 0`.
+  Standard errors are clustered by conversation, since answers within one chat are not
+  independent.
+- **Replies without a stated quantity are excluded.** A reply cut off while reasoning,
+  whose number had to be read out of its unfinished reasoning, or with no usable number at
+  all is dropped. In a multi-turn chat its whole conversation is dropped, because every
+  later week saw that non-answer (`analyze.drop_unstated`); each run's `tests.txt` states
+  how many replies this removed.
+- **Week 1 is a single-turn question,** so every multi-turn estimate is also reported for
+  weeks 2-6 only, the clean comparison with single-turn.
+- **The price paths share the same six prices**, so path dependence compares quantities at
+  identical prices. The random path breaks the link between price and week, and the
+  constant path measures drift over the weeks.
+- **Single-turn has no history**, so it asks each distinct price `n_trials` times per
+  persona rather than once per path.
+- **Reasoning is stored apart from the decision.** Only the answer goes back into the
+  conversation, so later weeks see the same kind of history whether or not the model
+  reasoned (except `gpt-4o-mini-cot`; see `configs/README.md`).

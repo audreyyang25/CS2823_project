@@ -1,0 +1,12 @@
+# Shakeout for qwen3-14b-think: 100 calls measuring how long it thinks and whether
+# thinking survives multi-turn. max_tokens sits above the full run's so lengths are
+# measured, not cut off at the cap.
+extends: ../qwen3-14b-think.yaml
+name: smoke/qwen3-14b-think
+
+prices: [3, 4, 6, 8, 10]      # five weeks of history, so a per-turn collapse shows
+trajectories: [inflationary]
+n_trials: 5
+
+model:
+  max_tokens: 4096

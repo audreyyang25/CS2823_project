@@ -1,6 +1,9 @@
 results/
+job_*/
+.git/
 .venv/
 __pycache__/
 *.egg-info/
 .pytest_cache/
 .env.local
+.DS_Store

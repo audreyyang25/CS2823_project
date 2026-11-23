@@ -1,0 +1,6 @@
+extends: base/qwen3.yaml
+name: qwen3-4b-direct
+
+model:
+  name: Qwen/Qwen3-4B
+  chat_template_kwargs: {enable_thinking: false}

@@ -1,0 +1,7 @@
+# 8-call shakeout on the HUIT gateway: checks the API key and that replies parse.
+extends: ../gpt-4o-mini-direct.yaml
+name: smoke/gpt-4o-mini-direct
+
+prices: [4, 8]
+trajectories: [inflationary]
+n_trials: 1

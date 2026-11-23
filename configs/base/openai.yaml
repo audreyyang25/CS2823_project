@@ -1,0 +1,10 @@
+# OpenAI models through the Harvard HUIT gateway; the key comes from OPENAI_API_KEY.
+extends: experiment.yaml
+
+model:
+  backend: openai
+  base_url: https://go.apis.huit.harvard.edu/ais-openai-direct-comdev/v2/
+  api_key_header: api-key   # the gateway also wants the key in this header
+  temperature: 1.0
+  top_p: 1.0
+  max_concurrency: 16

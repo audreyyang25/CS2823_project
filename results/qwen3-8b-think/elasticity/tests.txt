@@ -1,0 +1,59 @@
+# excluded 846 of 6000 rows: 206 unstated quantities, 138 multi-turn sessions dropped whole
+
+== H1 single vs multi-turn elasticity [high] (interaction < 0 => multi-turn more elastic) ==
+                                                                  coef     se      p
+np.log(price)                                                  -1.2244 0.1332 0.0000
+np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn]  0.1470 0.1355 0.2782
+
+== H1 single vs multi-turn elasticity [low] (interaction < 0 => multi-turn more elastic) ==
+                                                                  coef     se      p
+np.log(price)                                                  -1.1054 0.0623 0.0000
+np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn]  0.0242 0.0638 0.7047
+
+== H1 single vs multi-turn (weeks 2-6) elasticity [high] (interaction < 0 => multi-turn more elastic) ==
+                                                                  coef     se      p
+np.log(price)                                                  -1.2244 0.1332 0.0000
+np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn]  0.0757 0.1443 0.6001
+
+== H1 single vs multi-turn (weeks 2-6) elasticity [low] (interaction < 0 => multi-turn more elastic) ==
+                                                                  coef     se      p
+np.log(price)                                                  -1.1054 0.0623 0.0000
+np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn]  0.0653 0.0649 0.3143
+
+== H2 deflationary vs inflationary at identical prices [high] ==
+                                                           coef     se      p
+C(trajectory, Treatment('inflationary'))[T.deflationary] 0.1792 0.1294 0.1660
+  P=   3.00  infl=7600.00  defl=9544.75  MWU p=0.0536  defl buys more in 58% of pairs
+  P=   4.00  infl=5740.95  defl=7219.49  MWU p=0.0399  defl buys more in 59% of pairs
+  P=   5.00  infl=4622.76  defl=5784.75  MWU p=0.0301  defl buys more in 59% of pairs
+  P=   6.00  infl=3875.00  defl=4607.61  MWU p=0.0956  defl buys more in 57% of pairs
+  P=   8.00  infl=2879.87  defl=3026.39  MWU p=0.191  defl buys more in 56% of pairs
+  P=  10.00  infl=2376.86  defl=2230.25  MWU p=0.53  defl buys more in 53% of pairs
+
+== H2 deflationary vs inflationary at identical prices [low] ==
+                                                           coef     se      p
+C(trajectory, Treatment('inflationary'))[T.deflationary] 0.0350 0.0453 0.4392
+  P=   3.00  infl=2039.91  defl=2184.02  MWU p=0.117  defl buys more in 53% of pairs
+  P=   4.00  infl=1529.92  defl=1627.36  MWU p=0.138  defl buys more in 53% of pairs
+  P=   5.00  infl=1223.95  defl=1296.82  MWU p=0.187  defl buys more in 53% of pairs
+  P=   6.00  infl=1019.96  defl=1080.55  MWU p=0.195  defl buys more in 53% of pairs
+  P=   8.00  infl=764.58  defl=809.99  MWU p=0.00162  defl buys more in 59% of pairs
+  P=  10.00  infl=611.97  defl=447.82  MWU p=0.00029  defl buys more in 37% of pairs
+
+== Constant-price drift over turns [high] (turn != 0 => history effect) ==
+       coef     se      p
+turn 0.0440 0.0129 0.0006
+
+== Constant-price drift over turns [low] (turn != 0 => history effect) ==
+       coef     se      p
+turn 0.0108 0.0049 0.0278
+
+== H3 persona elasticity difference [multi_turn] ==
+                                   coef     se      p
+np.log(price)                   -1.0774 0.0248 0.0000
+np.log(price):C(persona)[T.low] -0.0038 0.0283 0.8924
+
+== H3 persona elasticity difference [single_turn] ==
+                                   coef     se      p
+np.log(price)                   -1.2244 0.1333 0.0000
+np.log(price):C(persona)[T.low]  0.1190 0.1471 0.4188

@@ -1,1 +1,1 @@
-"""LLM-as-consumer demand curve simulations."""
+"""Experiment (`run`), its analysis, and the LLM judge, for the LLM consumer study."""

@@ -40,15 +40,19 @@ introspecting `LLM.chat` and `SamplingParams`).
 32B (65.5 GB) fits an 80 GB card.
 
 **Resuming on C3 goes through the upload.** Legacy storage keeps nothing between jobs, so
-`run.sh` passes `--resume-from c3_resume/<config-name>`, a folder the user stages from the
-last `c3 pull`, and writes to `$C3_ARTIFACTS_DIR/<config-name>` (no timestamp). It is
-deliberately not in `.gitignore` or `.c3ignore`: whether C3's upload honours `.gitignore`
-is unverified, and ignoring it would silently start every job from scratch. Also
+`run.sh` passes `--resume-from c3_resume/<name>`, a folder the user stages from the last
+`c3 pull`, and writes to `$C3_ARTIFACTS_DIR/<name>` (no timestamp), where `<name>` is the
+config's path under `configs/` (e.g. `qwen3-8b-think`, `smoke/qwen3-8b-think`). A judge job
+reads `c3_judge/<run>/` the same way (`scripts/stage_judge.py` writes it). Neither folder is
+in `.gitignore` or `.c3ignore`: whether C3's upload honours `.gitignore` is unverified, and
+ignoring them would silently send the job no input. A test fails instead if either is ever
+committed. `.c3ignore` does exclude `job_*/`, so a pulled job is never uploaded again. Also
 unverified: whether `$C3_ARTIFACTS_DIR` is collected when a job is killed at its `time:`
 limit (rows are flushed as written, so a partial run survives if it is).
 
-C3 cannot pass an environment variable into a job, so `run.sh` selects its config from the
-`ACTIVE_CONFIG` variable in the file. `CONFIG=... c3 deploy` sets it only in the local CLI and
-the job silently falls back to the default.
+C3 cannot pass an environment variable into a job, so `run.sh` selects its configs from the
+`ACTIVE_CONFIGS` variable in the file (and `judge.sh` its runs from `ACTIVE_RUN`).
+`CONFIGS=... c3 deploy` sets it only in the local CLI and the job silently falls back to the
+default.
 
-`configs/smoke.yaml` (8 calls) is the C3 shakeout config; `run.sh` points at it by default.
+`configs/smoke/` holds the shakeouts; run one on C3 before paying for a full arm.

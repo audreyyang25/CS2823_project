@@ -1,0 +1,10 @@
+# gpt-5-mini, a reasoning model, at effort "low" (the lowest that reasons). Its
+# reasoning is hidden; a readable summary is saved per reply.
+extends: base/openai.yaml
+name: gpt-5-mini-think-low
+
+model:
+  name: gpt-5-mini
+  max_tokens: 1000          # includes hidden reasoning; ~200 is typical at "low"
+  reasoning_effort: low     # temperature and top_p are not sent to reasoning models
+  reasoning_summary: auto

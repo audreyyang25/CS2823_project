@@ -1,0 +1,11 @@
+# gpt-4o-mini prompted to reason before an 'ANSWER: n' line. The prompt differs from
+# every other arm, so this is a separate treatment (configs/README.md).
+extends: base/openai.yaml
+name: gpt-4o-mini-cot
+
+elicit_reasoning: true
+keep_reasoning_in_history: true   # with it off, the model stops reasoning by week 3
+
+model:
+  name: gpt-4o-mini
+  max_tokens: 512           # a reply cut off before its ANSWER: line has no quantity
