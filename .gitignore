@@ -21,3 +21,6 @@ results/**/responses.jsonl
 results/**/transcripts.jsonl
 # Judge-label backups from before the judge's output cap was raised.
 results/**/*.bak*
+
+# Built by scripts/raw_replies.py pack, uploaded to Zenodo by hand.
+zenodo_upload/

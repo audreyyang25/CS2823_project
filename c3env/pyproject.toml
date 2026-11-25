@@ -16,6 +16,8 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "vllm==0.19.1",
     "pyyaml>=6.0.3",   # the job writes config.yaml; no network to pip-install it
+    # judge.py ends with a report that applies analyze.drop_unstated, which imports these.
+    "pandas>=2.2", "numpy>=1.26", "scipy>=1.11", "statsmodels>=0.14", "matplotlib>=3.8",
 ]
 
 # vLLM ships linux-only wheels, so resolution is restricted to the target platform.

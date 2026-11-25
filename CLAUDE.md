@@ -36,7 +36,8 @@ sits at the top and derived outputs go in `demand/`, `elasticity/`, `reasoning/`
 Configs inherit through `extends:` from `configs/base/`; `python -m demand_sim.experiment.config <file>`
 prints one fully resolved. `configs/README.md` explains each arm's settings.
 
-The Qwen3 runs' `responses.jsonl` are not committed (too large). `analyze.load` rebuilds
+The Qwen3 runs' `responses.jsonl` are not committed (too large); they are on Zenodo and
+`scripts/raw_replies.py fetch` restores them. `analyze.load` rebuilds
 the thinking arms from `reasoning.csv` after checking it holds every reply; the `-direct`
 arms cannot be reanalysed from the repo.
 
@@ -119,16 +120,8 @@ test enforces the rule). Take colors from the named maps in `style.py`, never by
 position, and check a new color for color-blind readers before adding it: the palette is
 nearly full.
 
-**Pending for Audrey (needs the Qwen3 raw replies, which only she has):** these outputs
-still use the old colors and order, because rebuilding them needs the
-uncommitted `responses.jsonl` files:
-- `results/figures/spend_vs_price.png`
-- every PNG in `results/qwen3-{4b,8b,14b}-direct/`
-
-Copy the replies in (TODO.md item 2), run `python scripts/reproduce.py analysis`, look at
-`spend_vs_price.png` (its new-style code has never been rendered), and commit the
-regenerated figures. When the re-judge (TODO.md item 1) changes the strategy labels, keep
-`STRATEGY_COLORS` as the indigo ramp with `budget_division` darkest.
+Every figure has been regenerated in this style (2026-11-24). When the re-judge (TODO.md
+item 1) changes the strategy labels, keep `STRATEGY_COLORS` as the indigo ramp with `budget_division` darkest.
 
 ## C3
 

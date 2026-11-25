@@ -47,6 +47,20 @@ done
 # C3 uploads .env but does not load it (HF_TOKEN, if the gated judge is used).
 if [[ -f .env ]]; then set -a; source .env; set +a; fi
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
+
+# The Python that has vLLM. C3 disabled `python:` environments on 2026-11-24 (409
+# PYTHON_DISABLED), so a `docker:` job starts from a stock image and installs the locked
+# c3env here; nextgen jobs reach PyPI and GitHub (probed the same day). When python:
+# mode or an image with vLLM provides it, python3 already imports vllm and this is skipped.
+PY=python3
+if ! python3 -c "import vllm" 2>/dev/null; then
+  echo "--- installing c3env (uv.lock) in-job ---"
+  python3 -m pip install --quiet uv
+  export UV_PROJECT_ENVIRONMENT="$HOME/c3env-venv"
+  python3 -m uv sync --project c3env --frozen --python 3.12
+  PY="$UV_PROJECT_ENVIRONMENT/bin/python"
+  "$PY" -c "import vllm, pandas, statsmodels; print('vllm', vllm.__version__)"
+fi
 nvidia-smi || true
 
 # judge.py writes next to the run it judges, so each staged run is copied into the
@@ -73,7 +87,7 @@ for RUN in $RUNS; do
   echo "=================== judging $RUN with $JUDGE ==================="
   # Labels are flushed per row, so a failed run keeps what it judged; carry on and
   # report at the end rather than let set -e end the job.
-  if python3 -m demand_sim.judging.judge "$OUT" --model "$JUDGE" --backend vllm \
+  if "$PY" -m demand_sim.judging.judge "$OUT" --model "$JUDGE" --backend vllm \
        ${MAX_TOKENS:+--max-tokens "$MAX_TOKENS"} ${LIMIT:+--limit "$LIMIT"}; then
     echo "=== $RUN JUDGED ==="
   else

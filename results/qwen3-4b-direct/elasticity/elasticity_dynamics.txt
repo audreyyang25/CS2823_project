@@ -1,14 +1,14 @@
 == Weekly cross-sectional elasticity, random trajectory [high] ==
- turn  elasticity    se  ci_low  ci_high  p_value   n
-    1      -0.944 0.255  -1.445   -0.443    0.000 100
-    2      -1.680 0.301  -2.269   -1.090    0.000 100
-    3      -3.519 1.875  -7.193    0.155    0.060 100
-    4      -0.487 0.491  -1.449    0.475    0.321 100
-    5      -0.724 0.340  -1.391   -0.058    0.033  99
-    6      -1.514 0.711  -2.907   -0.120    0.033  97
-  Joint test, eps equal in every week: chi2(5) = 5.55, p = 0.353
-  Linear trend in eps per week: +0.1586 (SE 0.2437, p = 0.515)  [> 0 => demand grows less price-sensitive over the chat]
-  Previous week's price, weeks 2+: -0.5884 (SE 0.4360, p = 0.177)  [< 0 => buys more after a cheap week (carry-over); > 0 => reference-price effect]
+ turn  elasticity    se  ci_low  ci_high  p_value  n
+    1      -0.882 0.254  -1.379   -0.385    0.001 97
+    2      -1.657 0.294  -2.234   -1.080    0.000 97
+    3      -3.453 1.842  -7.064    0.158    0.061 97
+    4      -0.576 0.496  -1.548    0.395    0.245 97
+    5      -0.773 0.340  -1.440   -0.106    0.023 97
+    6      -1.514 0.711  -2.907   -0.120    0.033 97
+  Joint test, eps equal in every week: chi2(5) = 5.31, p = 0.379
+  Linear trend in eps per week: +0.1443 (SE 0.2419, p = 0.551)  [> 0 => demand grows less price-sensitive over the chat]
+  Previous week's price, weeks 2+: -0.5930 (SE 0.4281, p = 0.166)  [< 0 => buys more after a cheap week (carry-over); > 0 => reference-price effect]
 
 == Weekly cross-sectional elasticity, random trajectory [low] ==
  turn  elasticity    se  ci_low  ci_high  p_value   n
@@ -26,8 +26,8 @@
 trajectory  deflationary  inflationary  random
 step                                          
 1->2              -1.000        -0.064  -1.812
-2->3              -1.032        -0.044  -2.080
-3->4              -0.949        -0.040  -1.927
+2->3              -1.032        -0.044  -2.081
+3->4              -0.949        -0.040  -1.928
 4->5              -1.000        -0.023  -1.395
 5->6              -0.990        -0.021  -1.247
   Drift at constant price, log(sum q_t / sum q_t-1) by step: 1->2: +0.000  2->3: +0.000  3->4: +0.000  4->5: +0.000  5->6: +0.000

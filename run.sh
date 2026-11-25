@@ -27,6 +27,19 @@ echo "configs: $CONFIGS"
 if [[ -f .env ]]; then set -a; source .env; set +a; fi
 
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
+# The Python that has vLLM. C3 disabled `python:` environments on 2026-11-24 (409
+# PYTHON_DISABLED), so a `docker:` job starts from a stock image and installs the locked
+# c3env here (same block as judge.sh); nextgen jobs reach PyPI and GitHub. When an
+# environment already provides vLLM, python3 imports it and this is skipped.
+PY=python3
+if ! python3 -c "import vllm" 2>/dev/null; then
+  echo "--- installing c3env (uv.lock) in-job ---"
+  python3 -m pip install --quiet uv
+  export UV_PROJECT_ENVIRONMENT="$HOME/c3env-venv"
+  python3 -m uv sync --project c3env --frozen --python 3.12
+  PY="$UV_PROJECT_ENVIRONMENT/bin/python"
+  "$PY" -c "import vllm; print('vllm', vllm.__version__)"
+fi
 nvidia-smi || true
 
 # Outbound network is provider-specific (probed 2026-10-30): nextgen reaches
@@ -53,7 +66,7 @@ for config in $CONFIGS; do
   if [[ -f "$RESUME/responses.jsonl" ]]; then
     echo "resuming from $RESUME ($(wc -l < "$RESUME/responses.jsonl") saved replies)"
   fi
-  if python3 -m demand_sim.experiment.run --config "$config" --out "$OUT" --resume-from "$RESUME"; then
+  if "$PY" -m demand_sim.experiment.run --config "$config" --out "$OUT" --resume-from "$RESUME"; then
     echo "=== $name COMPLETE ==="
   else
     echo "=== $name INCOMPLETE (see above) ==="

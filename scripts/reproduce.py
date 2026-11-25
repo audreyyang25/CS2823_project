@@ -52,7 +52,7 @@ def analysis() -> bool:
     ok &= step("figures", "-m", "demand_sim.analysis.figures")
     if skipped:
         print(f"\nskipped (replies not committed; outputs kept as they are): "
-              f"{', '.join(skipped)}")
+              f"{', '.join(skipped)}\n  python scripts/raw_replies.py fetch  gets them from Zenodo")
     print("\n=== files that differ from the committed versions")
     subprocess.run(["git", "status", "--short", "results"], cwd=ROOT)
     return ok

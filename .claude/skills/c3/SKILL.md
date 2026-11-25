@@ -12,14 +12,23 @@ entry point and writes to `$C3_ARTIFACTS_DIR`, the only directory collected on e
 Everything below was established by probe on 2026-10-30, costs real money to re-derive, and
 is not in C3's docs. Do not "simplify" any of it without re-probing first.
 
-**No Docker image. Use `python:` mode.** `.c3` points at `c3env/` (a `pyproject.toml` +
-`uv.lock` pair, no virtualenv on disk); C3 builds that environment on a CPU worker that has
-network and caches it across jobs. `c3env/` is deliberately separate from the repo's own
-`pyproject.toml` because vLLM is linux-only and would break `pip install -e .` on macOS.
-A custom image is not just unnecessary but impossible: **C3 refuses images over ~8 GB** with
-`API error 409 (IMAGE_UNAVAILABLE)` (verified: 7.0 GB submits, 10.3 GB and 14.7 GB do not),
-and vLLM's smallest official image is 10.3 GB. That error code is undocumented and names
-neither size nor image.
+**`python:` mode is gone; a stock image installs `c3env` in-job (2026-11-24).** Since that
+day C3 refuses a `.c3` with a `python:` block: `409 (PYTHON_DISABLED)`, documented on
+docs.cthree.cloud/errors as unsupported, with no word on whether it returns. `.c3` now runs
+`docker: image: pytorch/pytorch:2.4.0-cuda12.4-cudnn9-devel` (the devel variant of C3's
+documented example: bash, pip, and **gcc, which vLLM needs** — on the `-runtime` variant
+the engine died compiling kernels with "Failed to find C compiler"), and the entry script installs the locked environment itself with
+`uv sync --project c3env --frozen` into `$HOME/c3env-venv`, then runs that venv's Python.
+`judge.sh` and `run.sh` both do this (`run.sh` untested on C3 so far; run a smoke config before a
+full arm). `c3env/` (a `pyproject.toml` + `uv.lock` pair) stays separate from the repo's
+own `pyproject.toml` because vLLM is linux-only and would break `pip install -e .` on macOS.
+Probed the same day: nextgen jobs reach PyPI, GitHub and huggingface.co, which is what makes
+the in-job install work. The image size limit has also changed: in 2026-10 **C3 refused
+images over ~8 GB** with `409 (IMAGE_UNAVAILABLE)` (7.0 GB submitted, 10.3 and 14.7 GB did
+not), but on 2026-11-24 the 10.3 GB `vllm/vllm-openai:v0.19.1` pulled fine. That image is
+still unusable as is: C3 runs the script through the image's entrypoint, so `vllm` received
+`/workspace/judge.sh` as an argument and exited. A derived image with `ENTRYPOINT []` and the
+analysis packages would work, at the cost of building and publishing it.
 
 **`provider: nextgen` is load-bearing.** nextgen jobs reach huggingface.co (DNS, TCP and HTTPS
 all verified), so weights download in-job and nothing is uploaded. **crusoe jobs have no DNS

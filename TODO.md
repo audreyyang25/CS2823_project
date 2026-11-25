@@ -5,36 +5,35 @@
 The repo was reorganised on 2026-11-22 (configs, results and the package were renamed; see
 `git log`). Pull before working on anything below.
 
-1. **Re-run the judge on C3 with the revised strategy list.** The list in
-   `src/demand_sim/judging/judge.py` now has `round_number`, `repeat_prior_quantity`,
-   `repeat_prior_spend`, and a sharper `budget_division`; the committed judgements still
-   use the old labels. One job judges all five arms (~2 h on an L40, ~£2):
-   ```bash
-   python scripts/stage_judge.py gpt-5-mini-think-low gpt-4o-mini-cot \
-       qwen3-4b-think qwen3-8b-think qwen3-14b-think
-   # in .c3: script: judge.sh     (judge.sh already lists all five runs)
-   c3 deploy -f --storage=legacy
-   c3 pull <job-id>
-   ```
-   Then copy each pulled `judgements.jsonl` into `results/<run>/judge/`, set `.c3` back to
-   `script: run.sh`, delete `c3_judge/`, and run `python scripts/reproduce.py analysis`.
-   After that: switch panel (a) of `fig_mechanism` and `STRATEGY_COLORS` in
-   `analysis/style.py` to the new labels, and update `docs/findings/JUDGE_FINDINGS_*.md`.
-2. **Add the Qwen3 raw replies.** Copy each run's `responses.jsonl` (not committed: too
-   large) into `results/qwen3-*-{think,direct}/` and run `python scripts/reproduce.py
-   analysis`. That reanalyses the three `-direct` arms, which still predate two
-   changes: conversations with an unusable reply are now dropped (`qwen3-4b-direct` has 4
-   such replies) and multi-turn estimates are also reported for weeks 2-6. It also
-   regenerates `results/figures/spend_vs_price.png`.
-3. **Re-parse check for Qwen3.** With the raw replies in place, confirm that
-   `demand_sim.experiment.prompts.parse_response` on each `raw_response` gives the saved
-   `quantity` (the OpenAI arms all match; Qwen3's answers after `</think>` are not in the
-   repo, so they could not be checked).
-4. **Decide where the raw replies are archived** (e.g. a GitHub release asset or Zenodo),
-   so the results can be rebuilt without asking for them.
-5. **Check that every figure you made is in the repo.** Your `plot_robustness.py` figures
-   (`robustness_elasticity`, `spend_vs_price`, `weekly_elasticity_thinking`) now live in
-   `src/demand_sim/analysis/figures.py`, but `spend_vs_price.png` can only be rerun once
-   item 2 is done. If the paper's Robustness section uses any figure that is not in
-   `results/figures/`, add the code that makes it to `figures.py` (one function per
-   figure, colors from `analysis/style.py`) and rerun `python -m demand_sim.analysis.figures`.
+1. **Publish the Qwen3 raw replies on Zenodo** (decided 2026-11-24). `python
+   scripts/raw_replies.py pack` has written `zenodo_upload/` (12 gzipped files, ~30 MB, plus
+   `SHA256SUMS.txt`). Upload them as one new Zenodo record, publish it, then set
+   `ZENODO_RECORD` in `scripts/raw_replies.py` to the record number, put the DOI in the
+   README, and check that `python scripts/raw_replies.py fetch` works on a clean clone.
+
+## Done 2026-11-24
+
+- **Judge re-run with the revised strategy list** (`job_1795560377378_cyfje7`, nextgen L40,
+  1 h 38 m for all five arms). C3 now refuses `python:` jobs (409 PYTHON_DISABLED), so `.c3`
+  uses the PyTorch devel image and `judge.sh` / `run.sh` install the locked `c3env` in-job
+  (`.claude/skills/c3/SKILL.md`; `run.sh`'s copy is untested on C3, so run a smoke config
+  first). Verification (target x 100 / price within 5%): gpt-5-mini 83.9%, 4o-mini CoT
+  76.2%, Qwen3 4B/8B/14B 99.2/93.4/95.5% (was 85.5, 78.4, 99.6/97.9/97.4). At the 900-token
+  cap, 136 of 8B's judgements were cut off (7 for 4B, 28 for 14B). `fig_mechanism` panel (a)
+  and `STRATEGY_COLORS` use the new labels; panel (b) agreement within range is unchanged
+  (r = 0.70). The `JUDGE_FINDINGS_*.md` docs were redone from the new labels.
+- **Qwen3 raw replies added** (from the old `results/pilot-qwen3*/` folders; the thinking
+  arms' replies match `reasoning.csv` row for row, the `-direct` arms have
+  `reasoning_chars` 0 everywhere). `reproduce.py analysis` reanalysed the three `-direct`
+  arms and regenerated their plots, the cross-run figures and `spend_vs_price.png`. The
+  other arms' outputs changed only by floating-point noise and were left as committed.
+- **Re-parse check:** 35,990 of 36,000 Qwen3 replies re-parse to the saved quantity. The
+  10 that differ (4B 2, 8B 7, 14B 1) are all `x.5` answers that the 2026-11-22 half-up
+  rounding (`e4285a0`) now rounds up (862.5 -> 863), and all 10 were salvaged from the
+  scratchpad (`quantity_from_reasoning`), so `drop_unstated` already excludes them: no fit
+  or figure uses them.
+- **Figures:** `results/figures/` holds only the paper's figures, every one made by
+  `src/demand_sim/analysis/figures.py` (`python -m demand_sim.analysis.figures`). The
+  last-week-price panels of the old `path_dependence.png` are now `fig_last_price`; its
+  path-effect panels duplicated `fig_path_premium`. `scripts/plot_robustness.py` and the
+  PDF copies are gone.

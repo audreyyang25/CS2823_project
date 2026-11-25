@@ -65,13 +65,15 @@ The committed results were made with Python 3.11, pandas 3.1.0, numpy 2.4.6, sci
 1.17.1, statsmodels 0.15.0 and matplotlib 3.11.2. Other versions should give the same
 statistics, but figures may differ by a few pixels, which `git status` will show.
 
-The Qwen3 runs' raw replies are too large to commit. The thinking arms are rebuilt from
-`reasoning.csv`, which holds every reply. The no-thinking arms (`qwen3-*-direct`) and
-`figures/spend_vs_price.png` are skipped, and their committed outputs are kept. Those
-outputs also lack the weeks 2-6 estimates, and predate the rule that drops conversations
-with an unusable reply, which affects
-`qwen3-4b-direct`: its 4 unparsed multi-turn replies (random path) would drop up to 4
-conversations once the raw replies are available to rerun it.
+The Qwen3 runs' raw replies (`responses.jsonl`, `transcripts.jsonl`; ~320 MB) are too
+large to commit and are archived on Zenodo. Without them the thinking arms are still
+rebuilt from `reasoning.csv`, which holds every reply, but the no-thinking arms
+(`qwen3-*-direct`) and `figures/spend_vs_price.png` are skipped and their committed
+outputs kept. To rebuild those too, fetch the replies first (checked against SHA-256):
+
+```bash
+python scripts/raw_replies.py fetch
+```
 
 **3. Rerun the experiments** (costs money; see below).
 

@@ -206,6 +206,53 @@ def fig_path_premium(out: Path):
     save(fig, out, "fig_path_premium")
 
 
+def last_price(run):
+    """Previous-week-price coefficient (coef, se, p) per persona, from the run's
+    elasticity_dynamics.txt: log E[q] = a_t + eps_t log P + g log P_{t-1}, random path,
+    weeks 2+, SEs clustered by session (analyze.weekly_elasticity)."""
+    txt = output(run.path, "elasticity_dynamics.txt").read_text(encoding="utf8")
+    out = {}
+    for sec in re.split(r"\n(?===)", txt):
+        m = re.search(r"Previous week's price, weeks 2\+: (\S+) \(SE (\S+), p = (\S+)\)", sec)
+        if m:
+            who = re.search(r"\[(\w+)\]", sec).group(1)
+            out[who] = tuple(float(x) for x in m.groups())
+    return out
+
+
+def fig_last_price(out: Path):
+    """Does last week's price move this week's quantity? Every arm, random path.
+
+    Companion to fig_path_premium: a path premium with a near-zero coefficient here
+    is not a reaction to the previous price, which points to the week-1 anchor."""
+    fig, ax = plt.subplots(figsize=(6.2, 3.9))
+    ys = np.arange(len(ARMS))[::-1].astype(float)
+    for k, run in enumerate(ARMS):
+        res = last_price(run)
+        for persona, off in [("low", 0.15), ("high", -0.15)]:
+            if persona not in res:
+                continue
+            coef, se, _ = res[persona]
+            y = ys[k] + off
+            ax.plot([coef - 1.96 * se, coef + 1.96 * se], [y, y], color=PCOL[persona],
+                    linewidth=1.6, zorder=2)
+            ax.plot(coef, y, "o", color=PCOL[persona], markersize=5.5,
+                    markeredgecolor="white", markeredgewidth=1, zorder=3,
+                    label=f"{persona} income" if k == 0 else None)
+    ax.axvline(0, color=MUTED, linewidth=0.9)
+    ax.set_xlim(-2.6, 1.0)
+    ax.set_yticks(ys, LABELS)
+    for lbl, run in zip(ax.get_yticklabels(), ARMS):
+        lbl.set_color(INK if run.reasoning != "none" else MUTED)
+    for yb in [ys[k - 1] - 0.5 for k in DIVIDERS]:
+        ax.axhline(yb, color=GRID, linewidth=0.8)
+    ax.axhspan(ys[0] - 0.5, ys[0] + 0.5, color=GRID, alpha=0.45, zorder=0, linewidth=0)
+    label_axes(ax, "coefficient on log(last week's price), this week's price held fixed",
+               "", grid="x")
+    ax.legend(frameon=False, fontsize=8, loc="lower left")
+    save(fig, out, "fig_last_price")
+
+
 def fig_persona(out: Path):
     """Persona fidelity: elasticity by persona, and quantity levels, every arm."""
     fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.9), sharey=True,
@@ -293,17 +340,17 @@ def fig_mechanism(out: Path):
     j["cond"] = np.where(j.setup == "single_turn", "single-turn", j.trajectory)
     order = ["single-turn", "random", "inflationary", "deflationary", "constant"]
     strat = [(key, label, STRATEGY_COLORS[key]) for key, label in [
-        ("budget_division", "budget division"),
-        ("round_number_direct", "round number"),
-        ("round_number_converted", "round number, other unit"),
-        ("anchor_prior_quantity", "repeat prior quantity")]]
+        ("budget_division", "new dollar amount ÷ price"),
+        ("repeat_prior_spend", "repeat prior spend"),
+        ("repeat_prior_quantity", "repeat prior quantity"),
+        ("round_number", "round number")]]
     share = pd.crosstab(j.cond, j.primary_strategy, normalize="index").reindex(order)
     left = np.zeros(len(order))
     yy = np.arange(len(order))[::-1]
     for key, lab, col in strat:
         v = share.get(key, pd.Series(0, index=order)).to_numpy() * 100
         ax.barh(yy, v, left=left, color=col, height=0.62, label=lab, zorder=2)
-        dark = key in ("budget_division", "anchor_prior_quantity")
+        dark = key in ("budget_division", "repeat_prior_spend")
         for yi, (l, w) in enumerate(zip(left, v)):
             if w >= 9:
                 ax.text(l + w / 2, yy[yi], f"{w:.0f}", ha="center", va="center", fontsize=7.5,
@@ -505,7 +552,8 @@ def weekly_elasticity_thinking(out: Path, persona: str = "low"):
     save(fig, out, "weekly_elasticity_thinking", dpi=200)
 
 
-PAPER_FIGURES = [fig_sensitivity_weekly, fig_path_ratio, fig_path_premium, fig_persona,
+PAPER_FIGURES = [fig_sensitivity_weekly, fig_path_ratio, fig_path_premium, fig_last_price,
+                 fig_persona,
                  fig_transition, fig_mechanism]
 ROBUSTNESS_FIGURES = [robustness_elasticity, spend_vs_price, weekly_elasticity_thinking]
 

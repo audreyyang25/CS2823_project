@@ -47,8 +47,9 @@ REASONING_LINESTYLES = {"none": "--", "prompted": "-", "native": "-"}
 # Judge strategies: shades of indigo, a hue no other variable uses, so they read apart
 # from income and paths even under color-vision deficiency (checked by CIELAB distance).
 # The one that forces eps = -1 is darkest; "other" stays gray.
-STRATEGY_COLORS = {"budget_division": "#2E1F7A", "anchor_prior_quantity": "#6A5ACD",
-                   "round_number_direct": "#A89EE6", "round_number_converted": "#D6D0F5"}
+# The two dollar-amount strategies are the darker pair, the two quantity ones the lighter.
+STRATEGY_COLORS = {"budget_division": "#2E1F7A", "repeat_prior_spend": "#6A5ACD",
+                   "repeat_prior_quantity": "#A89EE6", "round_number": "#D6D0F5"}
 OTHER_COLOR = GRID
 
 # Model family, used only where arms are the series. Under red-green color blindness

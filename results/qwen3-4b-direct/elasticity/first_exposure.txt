@@ -8,10 +8,10 @@ deflationary@10 100 23331.00 2298.42 23331.00    462         0.50
   MWU constant vs deflationary: p = 0.119  (ratio of means 1.22)
   MWU inflationary vs deflationary: p = 1.59e-09  (ratio of means 1.73)
   Elasticities (Poisson GLM):
-  week 1, all trajectories pooled              eps =  -0.544  (SE 0.080, p = 9.44e-12, n = 400)
-  week 1, random trajectory only               eps =  -0.944  (SE 0.254, p = 0.000206, n = 100)
+  week 1, all trajectories pooled              eps =  -0.532  (SE 0.079, p = 2.13e-11, n = 397)
+  week 1, random trajectory only               eps =  -0.882  (SE 0.253, p = 0.000481, n = 97)
   single-turn (also a first exposure)          eps =  -1.145  (SE 0.103, p = 1.36e-28, n = 600)
-  all weeks, multi-turn infl/defl/random       eps =  -0.881  (SE 0.177, p = 6.86e-07, n = 1796)
+  all weeks, multi-turn infl/defl/random       eps =  -0.885  (SE 0.177, p = 6.01e-07, n = 1782)
 
 == Week-1 quantity by starting trajectory [low] ==
           start   n   mean    se  median  modal  modal_share

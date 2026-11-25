@@ -19,11 +19,11 @@ multi_turn/inflationary,low,4.5,-1.0
 multi_turn/inflationary,low,5.5,-1.006201550387597
 multi_turn/inflationary,low,7.0,-0.9428394392378591
 multi_turn/inflationary,low,9.0,-0.9908585055643878
-multi_turn/random,high,3.5,-2.204029607254581
-multi_turn/random,high,4.5,-0.13805954831251055
-multi_turn/random,high,5.5,-1.239106332022938
-multi_turn/random,high,7.0,-2.4074882026447115
-multi_turn/random,high,9.0,-2.5937508887538603
+multi_turn/random,high,3.5,-2.2355060817874386
+multi_turn/random,high,4.5,-0.09403549716287526
+multi_turn/random,high,5.5,-1.2389440610271067
+multi_turn/random,high,7.0,-2.407958506178977
+multi_turn/random,high,9.0,-2.715941091445726
 multi_turn/random,low,3.5,-1.0373838819694372
 multi_turn/random,low,4.5,-0.6058080509975209
 multi_turn/random,low,5.5,-0.5428996440524894

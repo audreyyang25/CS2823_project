@@ -12,5 +12,12 @@ time: "08:00:00"
 # nextgen jobs can download weights; crusoe jobs have no DNS.
 provider: nextgen
 
-python:
-  project: ./c3env        # vLLM 0.19.1, the newest built for the hosts' CUDA 12 driver
+# C3 refused `python:` environments from 2026-11-24 (409 PYTHON_DISABLED). The job now
+# starts from the devel variant of C3's documented PyTorch image and run.sh / judge.sh install the locked c3env
+# (vLLM 0.19.1) itself, which works because nextgen jobs reach PyPI and huggingface.co.
+# The vLLM image itself is accepted but unusable: its entrypoint swallows the script.
+# python:
+#   project: ./c3env        # vLLM 0.19.1, the newest built for the hosts' CUDA 12 driver
+docker:
+  image: pytorch/pytorch:2.4.0-cuda12.4-cudnn9-devel   # devel: vLLM compiles kernels with gcc; the runtime image has none
+  requires_accelerator: cuda
