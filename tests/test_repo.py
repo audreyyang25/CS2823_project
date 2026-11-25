@@ -87,6 +87,7 @@ def test_c3_staging_folders_are_never_committed():
 def test_every_run_matches_its_manifest_config():
     """Each run in results/runs.yaml was made by configs/<its name>.yaml, and the config
     it saved must agree with that file; every config has a run."""
+    import subprocess
     from pathlib import Path
 
     import yaml
@@ -100,6 +101,11 @@ def test_every_run_matches_its_manifest_config():
     saved_runs = {p.parent.name for p in (root / "results").glob("*/config.yaml")}
     configs = {p.stem for p in (root / "configs").glob("*.yaml")}
     assert saved_runs == listed == configs, (saved_runs, listed, configs)
+    # Tracked files, at any depth: a committed run outside the manifest (an old smoke
+    # folder, say) is caught, while ignored local smoke runs are not.
+    tracked = subprocess.run(["git", "ls-files", "results/**/config.yaml"], cwd=root,
+                             capture_output=True, text=True, check=True).stdout.split()
+    assert {Path(p).parent.as_posix() for p in tracked} == {f"results/{d}" for d in listed}, tracked
 
     for r in runs:
         assert r.reasoning in REASONING and r.role in ROLES, r.dir

@@ -325,8 +325,8 @@ Completions) or `status == "incomplete"` with `incomplete_details.reason ==
   a taxonomy read off real output: first from gpt-4o-mini, then revised after checking all
   five judged arms, where the judge could not reliably tell round numbers in ounces from
   round numbers in pounds, and "repeated last week" mixed a repeated quantity with a
-  repeated dollar amount. The committed labels use the first list; the re-judge with the
-  revised one is pending (`TODO.md`). It runs as its own C3 job with
+  repeated dollar amount. Every arm was re-judged with the revised list on 2026-11-24. It
+  runs as its own C3 job with
   **`NousResearch/Meta-Llama-3.1-8B-Instruct`** (an ungated mirror of
   `meta-llama/Llama-3.1-8B-Instruct`, chosen so no gated-model token need be uploaded),
   greedy at temperature 0, `max_model_len` 8192. Two design points make it reportable:
@@ -338,11 +338,15 @@ Completions) or `status == "incomplete"` with `incomplete_details.reason ==
     already-judged rows are subtracted, so a given limit names the same rows on every pass
     and a larger limit nests the smaller one.
 
-  Judge compute (start → finish): `job_1794238207968_k3j77s` (gpt-5-mini run, 5013 rows,
-  8 m 24 s), `job_1794319890788_1meoxe` (Qwen3 4B + 8B, 1 h 09 m 18 s; died at the third
-  sequential model load in one job), `job_1794325159998_g537p5` (14B, 28 m 36 s),
-  `job_1794327043214_ijuu2d` (re-judge of 245 rows at a raised output cap, 8 m 21 s).
-  Across the three Qwen3 arms, 17795/18000 labels parsed (98.86%).
+  Judge compute (start → finish): `job_1795560377378_cyfje7`, all five arms with the
+  revised list in one job, 1 h 38 m on an L40 at a 900-token output cap. 17780 of 18000
+  Qwen3 labels parsed (98.78%; 4B 99.87%, 8B 96.95%, 14B 99.52%), and every one of 8B's 183
+  failures was a judgement cut off at the cap; gpt-5-mini parsed 5010 of 5013, gpt-4o-mini
+  CoT 6000 of 6000. Verification (target × 100 / price within 5% of the quantity, over the
+  replies the analysis keeps): gpt-5-mini 83.9%, gpt-4o-mini CoT 76.2%, Qwen3 4B / 8B / 14B
+  99.2 / 93.4 / 95.5%. The first list's labels came from earlier jobs
+  (`job_1794238207968_k3j77s`, `job_1794319890788_1meoxe`, `job_1794325159998_g537p5`,
+  `job_1794327043214_ijuu2d`) and survive only in git history.
 
 ---
 
@@ -354,8 +358,10 @@ Completions) or `status == "incomplete"` with `incomplete_details.reason ==
 > OpenAI-compatible gateway with the official SDK. Per-call seeds and random price orders
 > are SHA-256 functions of session identity, so runs are resumable and extendable without
 > perturbing collected trials; random trajectories are paired across personas. Every
-> statistic and figure is regenerated exactly from the committed replies
-> (`scripts/reproduce.py analysis`). Regenerating the replies themselves is reproducible
+> statistic and figure is regenerated from the replies (`scripts/reproduce.py analysis`):
+> statistics to floating-point precision, figures up to pixel-level differences between
+> matplotlib installations; the Qwen3 replies are too large for the repository and are
+> archived separately. Regenerating the replies themselves is reproducible
 > only in distribution: gpt-5-mini rows carry no seed, because the Responses API exposes
 > none; gpt-4o-mini rows were seeded, but OpenAI treats seeds as best effort and does not
 > guarantee identical outputs; Qwen3 rows were seeded in vLLM, which should reproduce them
@@ -372,12 +378,12 @@ Completions) or `status == "incomplete"` with `incomplete_details.reason ==
 3. **The headline elasticities are a prompt artifact, not a behavioural finding** — the
    models compute `quantity = budget_share / price`, so ε = −1 is arithmetic. See
    `JUDGE_FINDINGS_qwen3.md` §2, where this is confirmed from the models' own reasoning at
-   three sizes with 96.6–99.3% arithmetic agreement.
+   three sizes with 93.4–99.2% arithmetic agreement.
 4. **Single judge, and a small one.** Llama-3.1-8B; the 70B alternative exceeds the
    single-card ceiling. Arithmetic claims are tightly constrained by `verify()`, but the
    strategy taxonomy is that judge's reading.
 5. **gpt-5-mini reasoning is observed only through summaries**, which are both incomplete
-   (974/6000 absent) and less faithful than raw scratchpads (85.5% vs 96.6–99.3%
+   (974/6000 absent) and less faithful than raw scratchpads (83.9% vs 93.4–99.2%
    verification).
 6. **The prompt states no inventory.** In multi-turn chats the model's only memory is its own
    earlier answers, as bare numbers; nothing says what it already has at home. The absence
