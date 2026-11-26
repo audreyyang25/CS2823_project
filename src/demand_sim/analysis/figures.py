@@ -22,10 +22,12 @@ import matplotlib.ticker as mt
 import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 
 from ..experiment.config import ExperimentConfig
 from ..layout import output
-from .analyze import drop_unstated, excluded_keys, load, poisson_fit
+from .analyze import (SAME_SPEND, anchor_panel, drop_unstated, excluded_keys, load,
+                      poisson_fit)
 from .runs import load_runs
 from .style import (FIGURE_RC, label_axes, panel_title,
                     ARM_MARKERS, FAMILY_COLORS, GRID, INK, MUTED, OTHER_COLOR, PERSONA_COLORS,
@@ -115,11 +117,15 @@ def h2(run):
 
 
 # ------------------------------------------------------------------ paper figures
-def fig_sensitivity_weekly(out: Path):
-    """Single-turn vs week-by-week elasticity, lead model."""
+def fig_sensitivity_weekly(out: Path, vertical: bool = False):
+    """Single-turn vs week-by-week elasticity, lead model: personas side by side, or
+    stacked (`vertical`, for a single-column layout)."""
     el_lead = pd.read_csv(output(LEAD, "elasticities.csv"))
     weekly = pd.read_csv(output(LEAD, "weekly_elasticity.csv"))
-    fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.3), sharey=True)
+    if vertical:
+        fig, axes = plt.subplots(2, 1, figsize=(4.8, 5.6), sharex=True, sharey=True)
+    else:
+        fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.3), sharey=True)
     for ax, persona in zip(axes, ["low", "high"]):
         c = PCOL[persona]
         st = el_lead[(el_lead.condition == "single_turn") & (el_lead.persona == persona)].iloc[0]
@@ -133,9 +139,14 @@ def fig_sensitivity_weekly(out: Path):
         ax.axhline(-1, color=MUTED, linewidth=0.9, linestyle="--")
         ax.set_xticks(range(0, 7), ["single\nturn"] + [f"wk {t}" for t in range(1, 7)])
         ax.set_xlim(-0.6, 6.4)
-        label_axes(ax, "", "price elasticity ε" if persona == "low" else "")
+        label_axes(ax, "", "price elasticity ε" if vertical or persona == "low" else "")
         panel_title(ax, f"{persona} income")
-    save(fig, out, "fig_sensitivity_weekly")
+    save(fig, out, "sensitivity_weekly_vertical" if vertical else "sensitivity_weekly")
+
+
+def fig_sensitivity_weekly_vertical(out: Path):
+    """fig_sensitivity_weekly with the personas stacked."""
+    fig_sensitivity_weekly(out, vertical=True)
 
 
 def fig_path_ratio(out: Path):
@@ -174,12 +185,13 @@ def fig_path_ratio(out: Path):
         bot.yaxis.set_major_formatter(mt.FuncFormatter(lambda v, _: f"{v:g}×"))
     axes[1, 1].legend(frameon=False, fontsize=8, loc="lower right")
     fig.align_ylabels(axes[:, 0])
-    save(fig, out, "fig_path_ratio")
+    save(fig, out, "path_ratio")
 
 
-def fig_path_premium(out: Path):
-    """Deflationary premium at identical prices, every arm."""
-    fig, ax = plt.subplots(figsize=(6.2, 3.9))
+def fig_path_premium(out: Path, vertical: bool = False):
+    """Deflationary premium at identical prices, every arm; `vertical` is a portrait
+    version (saves at about 6.2 x 6.0 in, for the poster) with the legend above the plot."""
+    fig, ax = plt.subplots(figsize=(5.9, 6.6) if vertical else (6.2, 3.9))
     ys = np.arange(len(ARMS))[::-1].astype(float)
     for k, run in enumerate(ARMS):
         res = h2(run)
@@ -202,8 +214,19 @@ def fig_path_premium(out: Path):
         ax.axhline(yb, color=GRID, linewidth=0.8)
     ax.axhspan(ys[0] - 0.5, ys[0] + 0.5, color=GRID, alpha=0.45, zorder=0, linewidth=0)
     label_axes(ax, "deflationary ÷ inflationary quantity at the same price (log)", "", grid="x")
-    ax.legend(frameon=False, fontsize=8, loc="upper right", bbox_to_anchor=(1.0, 0.93))
-    save(fig, out, "fig_path_premium")
+    if vertical:
+        ax.set_ylim(ys[-1] - 0.6, ys[0] + 0.6)
+        ax.legend(frameon=False, fontsize=9, loc="lower center", bbox_to_anchor=(0.5, 1.0),
+                  ncol=2)
+        save(fig, out, "path_premium_vertical")
+    else:
+        ax.legend(frameon=False, fontsize=8, loc="upper right", bbox_to_anchor=(1.0, 0.93))
+        save(fig, out, "path_premium")
+
+
+def fig_path_premium_vertical(out: Path):
+    """fig_path_premium in portrait."""
+    fig_path_premium(out, vertical=True)
 
 
 def last_price(run):
@@ -224,7 +247,8 @@ def fig_last_price(out: Path):
     """Does last week's price move this week's quantity? Every arm, random path.
 
     Companion to fig_path_premium: a path premium with a near-zero coefficient here
-    is not a reaction to the previous price, which points to the week-1 anchor."""
+    is not a reaction to the previous price. fig_spend_memory shows what is carried
+    over instead: last week's dollar spend."""
     fig, ax = plt.subplots(figsize=(6.2, 3.9))
     ys = np.arange(len(ARMS))[::-1].astype(float)
     for k, run in enumerate(ARMS):
@@ -250,32 +274,164 @@ def fig_last_price(out: Path):
     label_axes(ax, "coefficient on log(last week's price), this week's price held fixed",
                "", grid="x")
     ax.legend(frameon=False, fontsize=8, loc="lower left")
-    save(fig, out, "fig_last_price")
+    save(fig, out, "last_price")
 
 
-def fig_persona(out: Path):
-    """Persona fidelity: elasticity by persona, and quantity levels, every arm."""
-    fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.9), sharey=True,
-                             gridspec_kw={"width_ratios": [1, 1, 1.05]})
+NEAR_SPEND = 0.25  # the looser "kept roughly the same budget" band in fig_spend_memory
+
+
+def _no_memory_share(g: pd.DataFrame, tol: float) -> float:
+    """Share of rows whose spend is within `tol` of ANOTHER chat's last-week spend, over
+    every other chat in the same persona, path and week (so the same price history on
+    the monotone paths). What a model with no memory of its own spending would score;
+    exact, so no random draw."""
+    s, lag = g.spend.to_numpy(float), g.spend_lag.to_numpy(float)
+    if len(s) < 2:
+        return np.nan
+    with np.errstate(divide="ignore", invalid="ignore"):
+        near = np.abs(np.log(s[:, None] / lag[None, :])) <= np.log1p(tol)
+    np.fill_diagonal(near, False)
+    return near.sum() / (len(s) * (len(s) - 1))
+
+
+def spend_memory(run, budget: dict[str, float]) -> pd.DataFrame | None:
+    """Per persona, over weeks 2-6 of the dynamic paths: shares of weeks that repeat
+    last week's dollar spend (within SAME_SPEND) at the persona's whole budget or at some
+    other amount, that stay within NEAR_SPEND of it, that repeat last week's quantity,
+    and the no-memory baseline for the NEAR_SPEND share. The rows are
+    analyze.anchor_panel's, so the numbers match spend_anchor.txt. None when the run's
+    replies are not in the repo."""
+    try:
+        r, _ = drop_unstated(load(run.path))
+    except FileNotFoundError:
+        return None
+    ok = r[r.parse_ok].assign(quantity=lambda d: d.quantity.astype(int))
+    d, _, _ = anchor_panel(ok)
+    at_budget = np.abs(d.spend / 100 / d.persona.map(budget) - 1) <= SAME_SPEND
+    with np.errstate(divide="ignore", invalid="ignore"):
+        near = np.abs(np.log(d.spend / d.spend_lag)) <= np.log1p(NEAR_SPEND)
+    d = d.assign(budget_repeat=d.same_spend_lag & at_budget,
+                 own_repeat=d.same_spend_lag & ~at_budget, near_repeat=near)
+    out = d.groupby("persona")[["own_repeat", "budget_repeat", "near_repeat",
+                                "same_quantity_lag"]].mean()
+    cells = d.groupby(["persona", "trajectory", "turn"])
+    base = pd.DataFrame({"share": cells.apply(_no_memory_share, NEAR_SPEND,
+                                              include_groups=False),
+                         "n": cells.size()}).reset_index()
+    out["no_memory_near"] = base.groupby("persona").apply(
+        lambda b: np.average(b.share, weights=b.n), include_groups=False)
+    return out
+
+
+def fig_spend_memory(out: Path):
+    """What carries over from week to week: the dollar amount, not the quantity.
+
+    Every arm, weeks 2-6 of the dynamic paths, where the price changes every week.
+    Bars: share of weeks spending within SAME_SPEND of last week's dollars, split into
+    the persona's whole weekly budget (hatched) and an amount of the model's own (solid).
+    Outline: within NEAR_SPEND, which counts a budget kept but nudged. Gray x: the same
+    NEAR_SPEND share against another chat's last week (no memory). Black tick: share of
+    weeks buying exactly last week's quantity."""
+    personas = ExperimentConfig.from_yaml(LEAD_RUN.config).personas
+    budget = {p: personas[p].budget for p in ("low", "high")}
+    # Arms whose replies are not in the repo are left out (named in a footnote); the
+    # rest keep runs.yaml order.
+    data = {run.dir: spend_memory(run, budget) for run in ARMS}
+    arms = [r for r in ARMS if data[r.dir] is not None]
+    missing = [r.label for r in ARMS if data[r.dir] is None]
+    fig, ax = plt.subplots(figsize=(6.6, 0.42 * len(arms) + 1.2))
+    ys = np.arange(len(arms))[::-1].astype(float)
+    h = 0.3
+    for k, run in enumerate(arms):
+        shares = data[run.dir]
+        for persona, off in [("low", h / 2 + 0.02), ("high", -h / 2 - 0.02)]:
+            if persona not in shares.index:
+                continue
+            s = shares.loc[persona] * 100
+            y = ys[k] + off
+            ax.barh(y, s.near_repeat, height=h, fill=False, edgecolor=PCOL[persona],
+                    linewidth=1.0, zorder=1)
+            ax.plot(s.no_memory_near, y, marker="x", color=MUTED, markersize=5.5,
+                    markeredgewidth=1.4, linestyle="", zorder=4)
+            ax.barh(y, s.own_repeat, height=h, color=PCOL[persona], zorder=2,
+                    label=f"{persona} income" if k == 0 else None)
+            ax.barh(y, s.budget_repeat, left=s.own_repeat, height=h, color="white",
+                    edgecolor=PCOL[persona], hatch="/////", linewidth=0.8, zorder=2)
+            ax.plot(s.same_quantity_lag, y, marker="|", color=INK, markersize=9,
+                    markeredgewidth=1.8, zorder=4)
+    ax.set_xlim(0, 100)
+    ax.set_ylim(ys[-1] - 0.6, ys[0] + 0.6)
+    ax.set_yticks(ys, [LABELS[ARMS.index(r)] for r in arms])
+    for lbl, run in zip(ax.get_yticklabels(), arms):
+        lbl.set_color(INK if run.reasoning != "none" else MUTED)
+    for k in range(1, len(arms)):
+        if arms[k].model != arms[k - 1].model:
+            ax.axhline(ys[k - 1] - 0.5, color=GRID, linewidth=0.8)
+    if arms[0].role == "lead":
+        ax.axhspan(ys[0] - 0.5, ys[0] + 0.5, color=GRID, alpha=0.45, zorder=0, linewidth=0)
+    label_axes(ax, "weeks that repeat last week's dollar spend (%)", "", grid="x")
+    if missing:
+        fig.text(0.01, 0.01, "Not shown (replies not in the repo): " + ", ".join(missing),
+                 fontsize=6.5, color=MUTED, ha="left", va="bottom")
+    handles, labels = ax.get_legend_handles_labels()
+    handles += [Patch(facecolor=MUTED, edgecolor=MUTED),
+                Patch(facecolor="white", edgecolor=MUTED, hatch="/////"),
+                Patch(fill=False, edgecolor=MUTED),
+                Line2D([], [], marker="x", color=MUTED, linestyle="", markersize=5.5,
+                       markeredgewidth=1.4),
+                Line2D([], [], marker="|", color=INK, linestyle="", markersize=9,
+                       markeredgewidth=1.8)]
+    labels += [f"same dollars (within {SAME_SPEND:.0%})", "…at the persona's whole budget",
+               f"roughly the same (within {NEAR_SPEND:.0%})",
+               f"within {NEAR_SPEND:.0%} by chance (no memory)",
+               "same quantity as last week"]
+    ax.legend(handles, labels, frameon=False, fontsize=7.5, loc="upper left",
+              bbox_to_anchor=(1.01, 1.0))
+    fig.tight_layout(rect=(0, 0.05 if missing else 0, 1, 1))
+    save(fig, out, "spend_memory")
+
+
+def fig_persona(out: Path, vertical: bool = False):
+    """Persona fidelity: elasticity by persona, and quantity levels, every arm.
+    `vertical` drops the single-turn panel and stacks the other two (poster)."""
+    if vertical:
+        fig, axes = plt.subplots(2, 1, figsize=(6.2, 7.0))
+        panels = [(axes[0], "multi_turn/random", "(a) elasticity, multi-turn random")]
+    else:
+        fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.9), sharey=True,
+                                 gridspec_kw={"width_ratios": [1, 1, 1.05]})
+        panels = [(axes[0], "single_turn", "(a) elasticity, single-turn"),
+                  (axes[1], "multi_turn/random", "(b) elasticity, multi-turn random")]
     y = np.arange(len(ARMS))[::-1].astype(float)
     h = 0.36
-    for ax, cond, ttl in [(axes[0], "single_turn", "(a) elasticity, single-turn"),
-                          (axes[1], "multi_turn/random", "(b) elasticity, multi-turn random")]:
+    xlo, xhi = -2.6, 0.9
+    for ax, cond, ttl in panels:
         for k, run in enumerate(ARMS):
             e = pd.read_csv(output(run.path, "elasticities.csv"))
             for persona, off in [("low", h / 2), ("high", -h / 2)]:
                 r = e[(e.condition == cond) & (e.persona == persona)].iloc[0]
-                ax.barh(y[k] + off, r.elasticity, height=h, color=PCOL[persona], alpha=0.85,
-                        zorder=2, label=f"{persona} income" if k == 0 else None)
-                ax.plot([r.ci_low, r.ci_high], [y[k] + off] * 2, color=INK, linewidth=0.9, zorder=3)
+                yk = y[k] + off
+                ax.barh(yk, np.clip(r.elasticity, xlo, xhi), height=h, color=PCOL[persona],
+                        alpha=0.85, zorder=2, label=f"{persona} income" if k == 0 else None)
+                ax.plot([max(r.ci_low, xlo), min(r.ci_high, xhi)], [yk] * 2, color=INK,
+                        linewidth=0.9, zorder=3)
+                # A CI (or estimate) past the panel edge is marked, never silently cut.
+                for bound, edge, mark, ha in [(r.ci_low, xlo, "<", "left"),
+                                              (r.ci_high, xhi, ">", "right")]:
+                    if (bound < edge) if mark == "<" else (bound > edge):
+                        ax.plot(edge, yk, marker=mark, color=INK, markersize=4, zorder=4,
+                                clip_on=False)
+                        ax.text(edge + (0.08 if mark == "<" else -0.08), yk + h * 0.55,
+                                f"{bound:.2f}".replace("-", "−"), ha=ha, va="center", fontsize=6.5, color=INK)
         ax.axvline(0, color=MUTED, linewidth=0.9)
         ax.axvline(-1, color=MUTED, linewidth=0.9, linestyle="--")
-        ax.set_xlim(-2.6, 0.9)
+        ax.set_xlim(xlo, xhi)
         label_axes(ax, "price elasticity ε", "", grid="x")
         panel_title(ax, ttl)
-    axes[0].set_yticks(y, LABELS)
+    for a_ in (axes if vertical else axes[:1]):
+        a_.set_yticks(y, LABELS)
     axes[0].legend(frameon=False, fontsize=8, loc="lower left")
-    ax = axes[2]
+    ax = axes[-1]
     for k, run in enumerate(ARMS):
         s = pd.read_csv(output(run.path, "summary.csv"))
         c = s[s.condition == "multi_turn/constant"]
@@ -288,13 +444,18 @@ def fig_persona(out: Path):
     ax.xaxis.set_major_formatter(mt.FuncFormatter(lambda v, _: f"{v:,.0f}"))
     ax.set_xlim(10, 3e5)
     label_axes(ax, "mean quantity at 6¢/oz, constant path (oz, log)", "", grid="x")
-    panel_title(ax, "(c) quantity level; label = high ÷ low")
+    panel_title(ax, f"({'b' if vertical else 'c'}) quantity level; label = high ÷ low")
     for a_ in axes:
         for yb in [y[k - 1] - 0.5 for k in DIVIDERS]:
             a_.axhline(yb, color=GRID, linewidth=0.8)
         a_.axhspan(y[0] - 0.5, y[0] + 0.5, color=GRID, alpha=0.45, zorder=0, linewidth=0)
-    fig.tight_layout(w_pad=1.2)
-    save(fig, out, "fig_persona")
+    fig.tight_layout(h_pad=1.5) if vertical else fig.tight_layout(w_pad=1.2)
+    save(fig, out, "persona_vertical" if vertical else "persona")
+
+
+def fig_persona_vertical(out: Path):
+    """fig_persona without the single-turn panel, stacked."""
+    fig_persona(out, vertical=True)
 
 
 def fig_transition(out: Path):
@@ -315,7 +476,7 @@ def fig_transition(out: Path):
         label_axes(ax, "week-to-week step", "transition elasticity" if persona == "low" else "")
         panel_title(ax, f"{persona} income")
     axes[1].legend(frameon=False, fontsize=8, loc="lower right")
-    save(fig, out, "fig_transition")
+    save(fig, out, "transition")
 
 
 MECHANISM_CONDITIONS = {"single": "single_turn", "random": "multi_turn/random",
@@ -382,7 +543,10 @@ def fig_mechanism(out: Path):
                    edgecolor="white", linewidth=0.7, label=name, zorder=3)
     points = pd.DataFrame(pts, columns=["arm", "c", "p", "eps", "pred"])
     points.to_csv(out / "mechanism_points.csv", index=False)
-    lim = (-2.4, -0.2)
+    # Limits from the data (never fixed), so no point can fall outside the panel.
+    vals = pd.concat([points.eps, points.pred])
+    lim = (min(-2.4, np.floor((vals.min() - 0.1) * 4) / 4),
+           max(-0.2, np.ceil((vals.max() + 0.1) * 4) / 4))
     ax.plot(lim, lim, color=MUTED, linewidth=0.9, linestyle="--", zorder=1)
     ax.set_xlim(*lim)
     ax.set_ylim(*lim)
@@ -391,7 +555,7 @@ def fig_mechanism(out: Path):
     panel_title(ax, "(b) elasticity implied by the stated budget")
     ax.legend(frameon=False, fontsize=7.5, loc="upper left", bbox_to_anchor=(1.02, 1.0))
     fig.tight_layout(w_pad=2)
-    save(fig, out, "fig_mechanism")
+    save(fig, out, "mechanism")
     inr = points[(points.eps > lim[0]) & (points.eps < lim[1])]
     print("mechanism r =", np.corrcoef(points.eps, points.pred)[0, 1].round(3),
           "| in range r =", np.corrcoef(inr.eps, inr.pred)[0, 1].round(3),
@@ -552,8 +716,10 @@ def weekly_elasticity_thinking(out: Path, persona: str = "low"):
     save(fig, out, "weekly_elasticity_thinking", dpi=200)
 
 
-PAPER_FIGURES = [fig_sensitivity_weekly, fig_path_ratio, fig_path_premium, fig_last_price,
-                 fig_persona,
+PAPER_FIGURES = [fig_sensitivity_weekly, fig_sensitivity_weekly_vertical, fig_path_ratio,
+                 fig_path_premium_vertical, fig_path_premium, fig_last_price,
+                 fig_spend_memory,
+                 fig_persona, fig_persona_vertical,
                  fig_transition, fig_mechanism]
 ROBUSTNESS_FIGURES = [robustness_elasticity, spend_vs_price, weekly_elasticity_thinking]
 

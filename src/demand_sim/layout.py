@@ -13,7 +13,7 @@ FOLDERS = {
     "elasticity": ["elasticities.csv", "arc_elasticities.csv", "tests.txt",
                    "first_exposure.txt", "weekly_elasticity.csv", "weekly_elasticity.png",
                    "transition_elasticity.csv", "transition_elasticity.png",
-                   "elasticity_dynamics.txt"],
+                   "elasticity_dynamics.txt", "spend_anchor.csv", "spend_anchor.txt"],
     "reasoning": ["reasoning.csv", "reasoning_quality.csv"],
     "judge": ["judgements.jsonl", "judgements.csv", "judge_report.txt"],
 }

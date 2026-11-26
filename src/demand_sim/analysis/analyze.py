@@ -8,7 +8,8 @@ first_exposure.txt and the demand_curves*.png family (raw, _demeaned and _ratio,
 each with a shared and an _own_y y-axis) into the run directory, plus the
 week-by-week elasticity analysis: weekly_elasticity.{csv,png} (cross-sectional,
 random trajectory), transition_elasticity.{csv,png} (within-chat, step t-1 -> t)
-and elasticity_dynamics.txt (their tests).
+and elasticity_dynamics.txt (their tests), and spend_anchor.{csv,txt} (does a week's
+purchase remember week 1's or last week's dollar spend?).
 
 Elasticity is estimated with a Poisson GLM, log E[q] = a + eps * log P, so eps is a
 constant price elasticity that handles q = 0 without an ad-hoc log(q + 1). The Poisson
@@ -92,7 +93,13 @@ def excluded_keys(run_dir: Path) -> set[tuple[str, int]]:
 
 
 def axis_labels(run_dir: Path) -> tuple[str, str]:
-    """Unit-aware plot labels, read from the config the run saved alongside itself."""
+    """Unit-aware plot labels, read from the config the run saved alongside itself.
+
+    Units are abbreviated to match the cross-run figures, "price (¢/oz)" and
+    "mean quantity (oz)": the abbreviation is the shortest quantity alias, and a price
+    phrase "cents per <alias>" becomes "¢/<abbreviation>". Only the labels change; the
+    config's wording is what the prompts use and is left alone.
+    """
     import yaml
 
     cfg_path = run_dir / "config.yaml"
@@ -100,8 +107,15 @@ def axis_labels(run_dir: Path) -> tuple[str, str]:
         return "price", "mean quantity"
     cfg = yaml.safe_load(cfg_path.read_text())
     units = cfg.get("units") or {}
-    return (f"price ({units.get('price_phrase', 'price')})",
-            f"mean quantity ({units.get('quantity_unit', 'units')})")
+    unit = units.get("quantity_unit", "units")
+    aliases = [unit] + list(units.get("quantity_aliases") or [])
+    short = min(aliases, key=len)
+    price = units.get("price_phrase", "price")
+    words = price.split()
+    if len(words) == 3 and words[0] in ("cents", "cent") and words[1] == "per" \
+            and words[2] in aliases:
+        price = f"¢/{short}"
+    return f"price ({price})", f"mean quantity ({short})"
 
 
 MIN_OBS, MIN_CLUSTERS, MIN_PRICES = 6, 3, 3
@@ -620,6 +634,130 @@ def transition_elasticity(ok: pd.DataFrame) -> tuple[pd.DataFrame, str]:
     return table, "\n".join(out).strip() + "\n"
 
 
+ANCHOR_MODELS = {
+    "level": "quantity ~ log_p",
+    "week1": "quantity ~ log_p + log_q1 + log_p1",
+    "week1+lag": "quantity ~ log_p + log_q1 + log_p1 + log_q_lag + log_p_lag",
+}
+ANCHOR_TERMS = ["log_p", "log_q1", "log_p1", "log_q_lag", "log_p_lag"]
+ANCHOR_FOLDS = 5
+SAME_SPEND = 0.02  # spends within 2% of each other count as the same dollar amount
+
+
+def _cv_deviance(formula: str, data: pd.DataFrame) -> float:
+    """Mean out-of-sample Poisson deviance per row, folds keyed on session identity
+    (stable_int) so whole chats are held out and the split never depends on row order."""
+    from ..experiment.run import stable_int
+
+    fold = data.session_id.map(lambda s: stable_int("anchor-cv", s) % ANCHOR_FOLDS)
+    total = 0.0
+    for k in range(ANCHOR_FOLDS):
+        train, test = data[fold != k], data[fold == k]
+        if test.empty or train.session_id.nunique() < MIN_CLUSTERS:
+            return np.nan
+        try:
+            mu = smf.poisson(formula, train).fit(disp=False).predict(test).to_numpy()
+        except Exception:  # singular design, e.g. every reply at the persona's budget
+            return np.nan
+        y, mu = test.quantity.to_numpy(float), np.clip(mu, 1e-9, None)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ylogy = np.where(y > 0, y * np.log(y / mu), 0.0)
+        total += 2 * np.sum(ylogy - (y - mu))
+    return total / len(data)
+
+
+def spend_anchor(ok: pd.DataFrame) -> tuple[pd.DataFrame, str]:
+    """Does this week's purchase remember week 1, last week, or neither?
+
+    The follow-up proposed in docs/findings/FIRST_EXPOSURE.md. Weeks 2-6 of the
+    inflationary, deflationary and random paths, three nested Poisson GLMs clustered by
+    session:
+
+        level      log E[q_t] = a + eps*log P_t
+        week1      ... + b1*log q_1 + g1*log P_1
+        week1+lag  ... + bL*log q_{t-1} + gL*log P_{t-1}
+
+    With no memory (the mock), b and g are 0 and adding them does not help out of sample.
+    A model that keeps a fixed dollar amount from week 1 gives b1 = g1 = 1, eps = -1; one
+    that carries LAST week's dollar amount forward gives bL = gL = 1 and, with the lag in,
+    b1 = g1 = 0. Compare models by `cv_deviance` (5-fold, whole sessions held out; lower
+    is better), not by in-sample fit, since the larger models always fit better in sample.
+
+    Week 1 and the lag are joined on session and turn (never shifted). A session whose
+    week-1 or lagged quantity is 0 has no log and is dropped; the count is reported.
+    Also reported per persona: how often this week's dollar spend is within SAME_SPEND of
+    week 1's or last week's, and the modal spend, which shows a fixed-budget rule directly.
+    """
+    d, n_zero, n_sessions = anchor_panel(ok)
+    rows = []
+    for persona in sorted(d.persona.unique()):
+        for sample in ("random", "all dynamic"):
+            g = d[d.persona == persona]
+            if sample == "random":
+                g = g[g.trajectory == "random"]
+            for model, formula in ANCHOR_MODELS.items():
+                res = poisson_fit(formula, g)
+                row = {"persona": persona, "sample": sample, "model": model, "n": len(g),
+                       "sessions": g.session_id.nunique(),
+                       "cv_deviance": _cv_deviance(formula, g) if res is not None else np.nan}
+                for t in ANCHOR_TERMS:
+                    if res is not None and t in res.params:
+                        row[t], row[f"{t}_se"] = res.params[t], res.bse[t]
+                rows.append(row)
+    table = pd.DataFrame(rows)
+
+    out = [f"Weeks 2-6, inflationary/deflationary/random; {n_zero} of {n_sessions} "
+           f"sessions dropped for a zero week-1 or lagged quantity.",
+           "No memory: every b, g = 0. Fixed week-1 dollars: b1 = g1 = 1. Last week's "
+           "dollars carried forward: bL = gL = 1 and b1 = g1 = 0 once the lag is in.",
+           "cv_deviance: 5-fold out-of-sample Poisson deviance per row, lower is better."]
+    if len(table):
+        cols = ["persona", "sample", "model", "cv_deviance"] + [
+            c for c in ANCHOR_TERMS + [f"{t}_se" for t in ANCHOR_TERMS] if c in table]
+        out.append(table[cols].to_string(index=False, float_format="%.3f"))
+
+    out.append("\n== Dollar spend this week vs week 1 and last week "
+               f"(within {SAME_SPEND:.0%}) ==")
+    for persona, g in d.groupby("persona"):
+        cents = g.spend.round(2)
+        mode = cents.mode()
+        out.append(
+            f"  [{persona}] n = {len(g)}: same spend as week 1 {g.same_spend_week1.mean():.1%}, "
+            f"as last week {g.same_spend_lag.mean():.1%}; same quantity as last week "
+            f"{g.same_quantity_lag.mean():.1%}"
+            + (f"; modal spend ${mode.iloc[0] / 100:,.2f} "
+               f"({np.mean(cents == mode.iloc[0]):.1%})" if len(mode) else ""))
+    return table, "\n".join(out).strip() + "\n"
+
+
+def anchor_panel(ok: pd.DataFrame) -> tuple[pd.DataFrame, int, int]:
+    """The rows `spend_anchor` fits, shared with the figure that plots them.
+
+    Weeks 2-6 of the dynamic paths, each joined (on session and turn, never shifted) to
+    its own week 1 and previous week. Sessions with a zero week-1 or lagged quantity are
+    dropped, since they have no log. Adds the logs, the dollar spend (in cents) of this
+    week, week 1 and last week, and whether this week repeats either spend within
+    SAME_SPEND or repeats last week's quantity. Returns (rows, sessions dropped, sessions).
+    """
+    mt = ok[(ok.setup == "multi_turn") & ok.trajectory.isin(DYNAMIC_TRAJECTORIES)]
+    week1 = mt[mt.turn == 1][["session_id", "price", "quantity"]].rename(
+        columns={"price": "p1", "quantity": "q1"})
+    d = with_previous_week(mt).merge(week1, on="session_id")
+    d = d[(d.turn > 1) & d.prev_quantity.notna()]
+    zero = set(d.loc[(d.q1 <= 0) | (d.prev_quantity <= 0), "session_id"])
+    n_sessions = d.session_id.nunique()
+    d = d[~d.session_id.isin(zero)]
+    d = d.assign(
+        log_p=np.log(d.price), log_p1=np.log(d.p1), log_q1=np.log(d.q1),
+        log_p_lag=np.log(d.prev_price), log_q_lag=np.log(d.prev_quantity),
+        spend=d.price * d.quantity, spend1=d.p1 * d.q1,
+        spend_lag=d.prev_price * d.prev_quantity)
+    return d.assign(
+        same_spend_week1=np.abs(d.spend / d.spend1 - 1) <= SAME_SPEND,
+        same_spend_lag=np.abs(d.spend / d.spend_lag - 1) <= SAME_SPEND,
+        same_quantity_lag=d.quantity == d.prev_quantity), len(zero), n_sessions
+
+
 def _series(ax, x, y, lo, hi, color, label, marker="o", linestyle="-"):
     ax.fill_between(x, lo, hi, color=color, alpha=0.15, linewidth=0, zorder=2)
     ax.plot(x, y, linewidth=1.8, marker=marker, markersize=5.5, linestyle=linestyle,
@@ -791,11 +929,15 @@ def main() -> None:
     out("elasticity_dynamics.txt").write_text(dynamics)
     plot_weekly(weekly, out("weekly_elasticity.png"))
     plot_transitions(trans, out("transition_elasticity.png"))
+    anchor, anchor_txt = spend_anchor(ok)
+    anchor.to_csv(out("spend_anchor.csv"), index=False)
+    out("spend_anchor.txt").write_text(anchor_txt)
 
     print("\nConstant-elasticity fits (Poisson GLM):")
     print(el.to_string(index=False, float_format="%.3f"))
     print("\n" + tests)
     print(dynamics)
+    print("\n== Spend anchor ==\n" + anchor_txt)
 
 
 if __name__ == "__main__":

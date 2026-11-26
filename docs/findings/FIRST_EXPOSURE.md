@@ -123,10 +123,47 @@ arithmetic.
   `tests/test_analysis.py`. The gaps in the real models are therefore not an artefact of
   using week 1.
 
-## Suggested follow-up
+## Follow-up: what later weeks remember (added 2026-11-25)
 
-If the first purchase is anchored and later weeks are arithmetic from it, then
-`q_t / q_1 ≈ (P_t / P_1)^ε` should fit better than `q_t ≈ A · P_t^ε` in the GPT arms (the
-model responds to price relative to the first price it saw) but not in Qwen3 thinking,
-where the stated budget, not the first purchase, is the anchor. Each conversation's own
-week 1 can serve as the baseline, so this is testable on the existing data.
+**Question.** If the first purchase is anchored and later weeks are arithmetic from it,
+then week t should be predicted by week 1 in the GPT arms, but not in Qwen3 thinking,
+where the persona's stated budget is the anchor.
+
+**Test.** `analyze.spend_anchor`, written to `results/<run>/elasticity/spend_anchor.{csv,txt}`.
+Weeks 2-6 of the inflationary, deflationary and random paths are fitted with three nested
+Poisson GLMs, clustered by session:
+
+| model | linear predictor |
+|---|---|
+| level | log P_t |
+| week1 | level + log q_1 + log P_1 |
+| week1+lag | week1 + log q_{t−1} + log P_{t−1} |
+
+The models are compared by 5-fold out-of-sample deviance, holding out whole sessions.
+
+**How to read the coefficients:**
+- Keeping week 1's dollars fixed gives coefficients of 1 on log q_1 and log P_1 (with ε = −1).
+- Carrying *last* week's dollars forward gives 1 on the lag terms, and week 1 drops to 0 once the lag is in.
+- No memory (the mock) gives 0 everywhere. `tests/test_analysis.py` checks that the mock comes out at 0.
+
+This covers six arms; the Qwen3 no-thinking replies are not in the repo.
+
+**Result. The GPT arms carry last week's dollar spend forward, and week 1 matters only as the start of that chain.**
+
+- **Week 1 alone already helps a lot.** On the random path, adding week 1 cuts out-of-sample deviance 2–26× in the GPT arms (1.9× for gpt-5-mini high income, 4–26× elsewhere), with a week-1 quantity coefficient of 0.88–1.35.
+- **Last week explains more.** Adding last week cuts deviance by a further 1.5–2.6×. On the pooled paths, the week-1 terms then fall to −0.12 to +0.08, while the lag coefficients are 0.97–1.07 on quantity and 0.73–1.21 on price.
+- **gpt-4o-mini CoT high income keeps only part of last week's spend** (lag coefficient on price 0.57–0.73).
+- **In dollars:** this week's spend is within 2% of last week's in 85% (low) and 51% (high) of gpt-5-mini's weeks, 45% / 66% for gpt-4o-mini, and 48% / 22% for gpt-4o-mini CoT. The price changes every week on these paths.
+
+**This explains the path premium.**
+- Week-1 demand is shallower than −1, so a 10¢ deflationary start locks in more dollars than a 3¢ inflationary start.
+  - gpt-4o-mini, median week-1 spend: $4.00 vs $0.60 (low income), $10.00 vs $3.75 (high income).
+  - The model then divides that amount for six weeks.
+- gpt-5-mini high income is the exception. It also *raises* its spend as prices fall: median $32 in week 1 becomes $94 in week 6 on the deflationary path, against $24 → $20 on the inflationary path. That is why its premium (5×) is the largest of the OpenAI arms.
+
+**This also fits `fig_last_price`.** Last week's *price* alone has no effect. It matters only together with last week's quantity, that is, as a dollar amount.
+
+**Qwen3 thinking mostly matches the prediction.**
+- **Qwen3-4B thinking** spends the persona's budget in 81% (low) and 97% (high) of weeks. Memory terms barely help out of sample (at most 2% lower deviance, and worse on the random path), and its low-income ε is exactly −1.
+- **Qwen3-8B thinking** is partly budget-anchored: $69 modal spend in 73% of its low-income weeks, with lag coefficients of 0.39–0.54 (low income).
+- **Qwen3-14B thinking behaves like the GPT arms.** Week 1 cuts deviance 6–8× on the random path and the lag carries the rest, while only 25% (low) and 40% (high) of its weeks spend the full budget.

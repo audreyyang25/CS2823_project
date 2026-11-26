@@ -1,0 +1,20 @@
+Weeks 2-6, inflationary/deflationary/random; 10 of 591 sessions dropped for a zero week-1 or lagged quantity.
+No memory: every b, g = 0. Fixed week-1 dollars: b1 = g1 = 1. Last week's dollars carried forward: bL = gL = 1 and b1 = g1 = 0 once the lag is in.
+cv_deviance: 5-fold out-of-sample Poisson deviance per row, lower is better.
+persona      sample     model  cv_deviance  log_p  log_q1  log_p1  log_q_lag  log_p_lag  log_p_se  log_q1_se  log_p1_se  log_q_lag_se  log_p_lag_se
+   high      random     level      878.331 -1.210     NaN     NaN        NaN        NaN     0.102        NaN        NaN           NaN           NaN
+   high      random     week1      452.045 -1.067   1.348   1.534        NaN        NaN     0.088      0.243      0.395           NaN           NaN
+   high      random week1+lag      305.699 -1.158   0.468   0.635      0.715      0.846     0.134      0.170      0.248         0.069         0.177
+   high all dynamic     level     1363.411 -2.094     NaN     NaN        NaN        NaN     0.083        NaN        NaN           NaN           NaN
+   high all dynamic     week1      919.951 -1.635   0.537   1.460        NaN        NaN     0.070      0.122      0.108           NaN           NaN
+   high all dynamic week1+lag      162.584 -1.116  -0.117   0.084      1.003      1.208     0.149      0.044      0.064         0.033         0.140
+    low      random     level       50.373 -1.087     NaN     NaN        NaN        NaN     0.036        NaN        NaN           NaN           NaN
+    low      random     week1       11.269 -1.069   0.926   1.103        NaN        NaN     0.023      0.055      0.081           NaN           NaN
+    low      random week1+lag        6.566 -1.087   0.192   0.255      0.771      0.852     0.029      0.100      0.100         0.092         0.102
+    low all dynamic     level       62.815 -1.254     NaN     NaN        NaN        NaN     0.041        NaN        NaN           NaN           NaN
+    low all dynamic     week1       25.521 -1.112   0.834   1.033        NaN        NaN     0.025      0.054      0.048           NaN           NaN
+    low all dynamic week1+lag        3.735 -1.068  -0.107  -0.108      1.074      1.199     0.030      0.023      0.022         0.017         0.027
+
+== Dollar spend this week vs week 1 and last week (within 2%) ==
+  [high] n = 1405: same spend as week 1 43.1%, as last week 50.8%; same quantity as last week 9.0%; modal spend $48.00 (8.8%)
+  [low] n = 1500: same spend as week 1 78.3%, as last week 84.9%; same quantity as last week 0.0%; modal spend $9.60 (12.3%)

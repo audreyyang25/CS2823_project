@@ -118,7 +118,8 @@ Every figure follows one color, marker and order scheme, set on 2026-11-22: the 
 the docstring of `analysis/style.py`, and arms are listed in `results/runs.yaml` order (a
 test enforces the rule). Take colors from the named maps in `style.py`, never by list
 position, and check a new color for color-blind readers before adding it: the palette is
-nearly full.
+nearly full. Figure files are named for what they show, with no `fig_` prefix
+(`persona.png`, not `fig_persona.png`); the functions that draw them keep `fig_`.
 
 Every figure has been regenerated in this style (2026-11-24). When the re-judge (TODO.md
 item 1) changes the strategy labels, keep `STRATEGY_COLORS` as the indigo ramp with `budget_division` darkest.

@@ -5,7 +5,7 @@
 > (`docs/METHODS.md` §3), which leaves out 34 of them. Every share is now out of the 4976
 > parsed judgements that remain. Where a finding changed under the new labels, the text says
 > so. Current numbers: `results/gpt-5-mini-think-low/judge/judge_report.txt`; panel (a) of
-> `results/figures/fig_mechanism.png` plots the per-condition shares.
+> `results/figures/mechanism.png` plots the per-condition shares.
 
 An LLM-as-judge pass (`src/demand_sim/judging/judge.py`) over the **reasoning summaries** of the
 `gpt-5-mini` reasoning-model run, labelling **why** each weekly quantity was chosen rather than

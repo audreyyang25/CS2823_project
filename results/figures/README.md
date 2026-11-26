@@ -7,13 +7,17 @@ come from `python -m demand_sim.analysis.analyze <run>`.
 
 | Figure | Function | Reads |
 |---|---|---|
-| `fig_sensitivity_weekly.png` | `fig_sensitivity_weekly` | lead run: elasticities, weekly elasticity |
-| `fig_path_ratio.png` | `fig_path_ratio` | lead run: replies |
-| `fig_path_premium.png` | `fig_path_premium` | every arm: `tests.txt` |
-| `fig_last_price.png` | `fig_last_price` | every arm: `elasticity_dynamics.txt` |
-| `fig_persona.png` | `fig_persona` | every arm: elasticities, summary |
-| `fig_transition.png` | `fig_transition` | lead run: transition elasticity |
-| `fig_mechanism.png`, `mechanism_points.csv` | `fig_mechanism` | judged arms: judge labels, elasticities |
+| `sensitivity_weekly.png` | `fig_sensitivity_weekly` | lead run: elasticities, weekly elasticity |
+| `sensitivity_weekly_vertical.png` | `fig_sensitivity_weekly_vertical` | same, personas stacked |
+| `path_ratio.png` | `fig_path_ratio` | lead run: replies |
+| `path_premium.png` | `fig_path_premium` | every arm: `tests.txt` |
+| `path_premium_vertical.png` | `fig_path_premium_vertical` | same, portrait (poster) |
+| `last_price.png` | `fig_last_price` | every arm: `elasticity_dynamics.txt` |
+| `spend_memory.png` | `fig_spend_memory` | every arm with replies: `analyze.anchor_panel` |
+| `persona.png` | `fig_persona` | every arm: elasticities, summary |
+| `persona_vertical.png` | `fig_persona_vertical` | same without single-turn, stacked (poster) |
+| `transition.png` | `fig_transition` | lead run: transition elasticity |
+| `mechanism.png`, `mechanism_points.csv` | `fig_mechanism` | judged arms: judge labels, elasticities |
 | `robustness_elasticity.png`, `.csv` | `robustness_elasticity` | every arm: elasticities |
 | `spend_vs_price.png` | `spend_vs_price` | every arm: replies |
 | `weekly_elasticity_thinking.png` | `weekly_elasticity_thinking` | Qwen3 arms: weekly elasticity |

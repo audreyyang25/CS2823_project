@@ -47,6 +47,29 @@ def test_weekly_and_transition_elasticity_recover_the_mock(tmp_path):
     assert "Drift at constant price" in text
 
 
+def test_spend_anchor_finds_no_memory_in_the_mock(tmp_path):
+    """The mock draws each week afresh: week 1 and last week must carry no weight, eps
+    must be recovered, and adding memory terms must not improve out-of-sample fit."""
+    from demand_sim.analysis.analyze import load, spend_anchor
+
+    run(mock_config(n_trials=60), tmp_path)
+    ok = load(tmp_path)
+    ok = ok[ok.parse_ok].assign(quantity=lambda d: d.quantity.astype(int))
+    truth = {"low": -2.0, "high": -0.5}
+
+    table, text = spend_anchor(ok)
+    full = table[(table.model == "week1+lag") & (table["sample"] == "all dynamic")]
+    assert set(full.persona) == {"low", "high"}
+    for _, r in full.iterrows():
+        assert abs(r.log_p - truth[r.persona]) < 0.25, r
+        for term in ("log_q1", "log_p1", "log_q_lag", "log_p_lag"):
+            assert abs(r[term]) < 3 * r[f"{term}_se"] + 0.05, (term, r)
+    cv = table[table["sample"] == "all dynamic"].pivot(
+        index="persona", columns="model", values="cv_deviance")
+    assert (cv["week1+lag"] >= 0.97 * cv["level"]).all(), cv
+    assert "same spend as week 1" in text
+
+
 def test_previous_week_join_skips_a_missing_week():
     """A dropped (unparsed) week must leave a gap, not pair week 4 with week 2."""
     import pandas as pd
@@ -112,7 +135,8 @@ def test_analysis_recovers_the_mock_and_finds_nothing_it_lacks(tmp_path, monkeyp
 
     for name in ["summary.csv", "elasticities.csv", "arc_elasticities.csv", "tests.txt",
                  "first_exposure.txt", "weekly_elasticity.csv", "transition_elasticity.csv",
-                 "elasticity_dynamics.txt", "weekly_elasticity.png", "transition_elasticity.png"]:
+                 "elasticity_dynamics.txt", "weekly_elasticity.png", "transition_elasticity.png",
+                 "spend_anchor.csv", "spend_anchor.txt"]:
         assert output(tmp_path, name).exists(), name
     assert len(list((tmp_path / "demand").glob("demand_curves*.png"))) == 6
 
