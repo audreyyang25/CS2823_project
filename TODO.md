@@ -10,34 +10,26 @@ The repo was reorganised on 2026-11-22 (configs, results and the package were re
    `SHA256SUMS.txt`). Upload them as one new Zenodo record, publish it, then set
    `ZENODO_RECORD` in `scripts/raw_replies.py` to the record number, put the DOI in the
    README, and check that `python scripts/raw_replies.py fetch` works on a clean clone.
-2. **Fill in the Qwen3 no-thinking arms in `fig_spend_memory`** (added 2026-11-26). The
-   figure reads every arm's replies, and the three `qwen3-*-direct` arms' `responses.jsonl`
-   exist only on your machine (`analyze.load` can rebuild only the thinking arms from
-   `reasoning.csv`), so it currently leaves those arms out and names them in a footnote;
-   their `elasticity/spend_anchor.*` files are missing too. The same run also relabels
-   their four `demand/demand_curves*_demeaned.png` / `*_ratio.png` plots, which still say
-   "cents per ounce" instead of "¢/oz": they are drawn against the constant path's
-   per-session mean (`analyze.baselines`), which `summary.csv` cannot supply. After pulling, run
-   `python -m demand_sim.analysis.analyze results/qwen3-{4b,8b,14b}-direct` and
-   `python -m demand_sim.analysis.figures`, check `spend_memory.png` shows all nine arms,
-   and commit the new `spend_anchor.*` files with the figure. Once item 1 is done, anyone
-   can do this after `raw_replies.py fetch`.
-3. **Stop citing the judge's `repeat_prior_spend` share; use the exact count** (raised by
-   Audrey, 2026-11-26). The judge files almost any divide-by-price reasoning under
-   `budget_division`, even when the dollars are last week's, so `repeat_prior_spend` is
-   badly undercounted: for gpt-5-mini on the moving paths the judge gives it 5-11% of
-   replies, while the exact count finds the spend within 2% of last week's in 85% (low
-   income) and 51% (high) of weeks. Either way ε ≈ −1, so the arithmetic finding stands.
-   The exact, judge-free count already exists: `analyze.spend_anchor` writes it to each
-   run's `elasticity/spend_anchor.txt` ("same spend as last week") and `fig_spend_memory`
-   plots it, so no new counting code is needed. To do: check that count matches what you
-   had in mind, then wherever the two judge labels are reported separately (the
-   `JUDGE_FINDINGS_*.md` docs, `fig_mechanism` panel (a) and its caption, the paper) either
-   merge them as "divide a dollar amount by the price" or replace the repeat share with
-   the exact count. `JUDGE_FINDINGS_gpt5mini.md` already notes the undercount; the 4o-mini
-   and Qwen3 docs do not. In the Qwen3 thinking arms the repeated amount is mostly the
-   persona's whole weekly budget ($69 / $462), so there `budget_division` is the right
-   label: the confound matters for the GPT arms.
+2. **Paper: stop citing the judge's `repeat_prior_spend` share** (the rest of the old item 3
+   is done, see below). The paper is not in this repo: wherever it reports that share or
+   splits it from `budget_division`, merge them as "divide a dollar amount by the price" or
+   use the exact count from `elasticity/spend_anchor.txt`. Also check that count matches what
+   you had in mind. Note the Qwen3 §3 change below before quoting its scale trend.
+
+## Done 2026-11-27
+
+- **Qwen3 no-thinking arms in `fig_spend_memory`.** Reanalysed `qwen3-{4b,8b,14b}-direct`
+  from the local `responses.jsonl`: their `spend_anchor.*` files exist, `spend_memory.png`
+  shows all nine arms, and the four demeaned/ratio demand plots per arm now say "¢/oz".
+  Other figures changed only by bounding-box pixels (matplotlib 3.9.2 here vs 3.11.2) and
+  were left as committed. `mechanism_points.csv` is unchanged (r = 0.499; the 0.70 below
+  was from an older computation).
+- **Judge `repeat_prior_spend` merged with `budget_division`** in `fig_mechanism` panel (a)
+  ("dollar amount ÷ price"), and the three `JUDGE_FINDINGS_*.md` docs give the exact count
+  from `spend_anchor` (moving paths, weeks 2-6, within 2% of last week): gpt-5-mini 84.9% low
+  / 50.8% high; 4o-mini CoT 47.8 / 21.7%; Qwen3 thinking 4B/8B/14B 99.8/94.4/94.5% low,
+  95.8/84.2/90.8% high. In Qwen3 this undoes §3's "spend repeats grow with scale": every
+  size holds the spend; only the wording (re-derived vs copied) changes with scale.
 
 ## Done 2026-11-24
 

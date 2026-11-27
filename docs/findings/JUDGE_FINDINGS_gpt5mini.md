@@ -6,6 +6,14 @@
 > parsed judgements that remain. Where a finding changed under the new labels, the text says
 > so. Current numbers: `results/gpt-5-mini-think-low/judge/judge_report.txt`; panel (a) of
 > `results/figures/mechanism.png` plots the per-condition shares.
+>
+> **2026-11-27: don't cite the `repeat_prior_spend` share.** The judge files most held spends
+> under `budget_division` (§3), so the two are reported as one family, "divide a dollar amount
+> by the price", and `mechanism.png` panel (a) now merges them. For how often the amount is
+> last week's, use the exact, judge-free count from `analyze.spend_anchor`
+> (`results/gpt-5-mini-think-low/elasticity/spend_anchor.txt`): on the moving paths, weeks
+> 2–6, the spend is within 2% of last week's in **84.9%** of weeks (low income) and **50.8%**
+> (high), against 5–11% for the judge's label.
 
 An LLM-as-judge pass (`src/demand_sim/judging/judge.py`) over the **reasoning summaries** of the
 `gpt-5-mini` reasoning-model run, labelling **why** each weekly quantity was chosen rather than

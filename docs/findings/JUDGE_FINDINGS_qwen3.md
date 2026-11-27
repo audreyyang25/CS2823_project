@@ -9,6 +9,15 @@
 > `repeat_prior_quantity` and `repeat_prior_spend`; `budget_division` now means choosing a
 > *new* dollar amount and dividing it by the price. Current numbers:
 > `results/qwen3-*-think/judge/judge_report.txt`.
+>
+> **2026-11-27: the exact spend count.** The judge's `repeat_prior_spend` undercounts held
+> spends in the GPT arms (`JUDGE_FINDINGS_gpt5mini.md` §3). Here the amount held is mostly the
+> persona's whole weekly budget ($69 / $462), re-derived each week from the prompt, so
+> `budget_division` is a fair label. But the judge-free count
+> (`results/qwen3-*-think/elasticity/spend_anchor.txt`; moving paths, weeks 2–6, within 2%)
+> shows the spend equals last week's in 99.8 / 94.4 / 94.5% of weeks (low income, 4B / 8B /
+> 14B) and 95.8 / 84.2 / 90.8% (high). §3's rise in spend repeats with scale therefore
+> describes how the model *words* a held amount, not whether it holds it.
 
 LLM-as-judge over the chain of thought of `configs/qwen3-*-think.yaml` — the native
 `<think>` reasoning arm — at all three model sizes. This is the companion to
@@ -183,6 +192,13 @@ the elasticity: a repeated *quantity* under a moving price pushes ε toward 0, a
 *spend* keeps it at −1. As the model grows, its anchoring increasingly takes the form that
 preserves unit elasticity.
 
+**Caution (2026-11-27): this trend is in the label, not the spend.** The exact count from
+`analyze.spend_anchor` finds last week's spend repeated (within 2%) in 84–100% of
+changing-price weeks at *every* size (low 99.8 / 94.4 / 94.5%, high 95.8 / 84.2 / 90.8%). 4B
+and 8B hold the spend as much as 14B does; they re-derive it from the budget each week, so the
+judge calls it `budget_division`, where 14B more often says it is copying an earlier week. The
+quantity-repeat trend above is unaffected.
+
 Correspondingly, `budget_division` falls with scale (91.9% → 73.6% → 57.7% overall) and
 `round_number` rises in single-turn (2.7% → 10.2% → **18.3%**). With no history, the larger
 models more often just pick a round number. The trend matches the first pass but the level
@@ -254,8 +270,8 @@ prompt arm, whose premise is that restoring discrete units changes behaviour.
    three sizes, with 93.4–99.2% arithmetic agreement. CLAUDE.md's Status section can
    drop the hedge that it was inferred from quantity arithmetic plus 4o-mini scratchpads.
 2. **Scaling is not the fix.** 14B repairs the implausible quantities and leaves the
-   elasticity artifact untouched; when prices move, its growing self-anchoring is mostly on
-   the dollar amount, which is the same artifact again. The four-arm prompt experiment
+   elasticity artifact untouched; when prices move, every size holds the dollar amount
+   (84–100% of weeks, `spend_anchor.txt`), which is the same artifact again. The four-arm prompt experiment
    (budget removed × bag framing) remains the only thing that addresses the actual cause.
 3. The judge pipeline is validated on raw scratchpads: 98.99% parse, 99.2% verification
    at best. Real chains of thought are a better judging substrate than reasoning

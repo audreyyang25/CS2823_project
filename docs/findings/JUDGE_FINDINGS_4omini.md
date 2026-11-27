@@ -9,6 +9,14 @@
 > (`docs/METHODS.md` §3) removes no reply from this run. Each cross-cutting finding says
 > whether it survives the new labels. Current numbers:
 > `results/gpt-4o-mini-cot/judge/judge_report.txt`.
+>
+> **2026-11-27: the `repeat_prior_spend` share is an undercount; don't cite it.** As in
+> gpt-5-mini (`JUDGE_FINDINGS_gpt5mini.md` §3), the judge files most replies that keep last
+> week's dollars under `budget_division`. Read the two as one family, "divide a dollar amount
+> by the price" (`mechanism.png` panel (a) merges them). The exact, judge-free count
+> (`results/gpt-4o-mini-cot/elasticity/spend_anchor.txt`; moving paths, weeks 2–6, within
+> 2%) has the spend equal to last week's in **47.8%** of weeks for low income and **21.7%**
+> for high, where the judge labels 16 and 2 replies `repeat_prior_spend`.
 
 An LLM-as-judge pass (`src/demand_sim/judging/judge.py`) over the scratchpads of the
 `elicit_reasoning` run, labelling **why** each weekly quantity was chosen rather than what the
@@ -368,8 +376,10 @@ What is new: the two personas **repeat different things**. Away from constant pr
 the two repeat labels make different predictions, the high persona repeats the *quantity* (192
 replies) and almost never the dollar amount (2), while the low persona's few repeats lean to the
 dollar amount (16 vs 5). Repeating a quantity across a price change is ε = 0 within the chat;
-repeating the spend is ε = −1 — the same split as budget division vs round numbers. The low
-counts are small, so treat that half as a direction, not a rate.
+repeating the spend is ε = −1 — the same split as budget division vs round numbers. The judge's
+low-persona counts are small, but the exact count (`spend_anchor.txt`; moving paths, weeks 2–6,
+within 2%) gives the rates and confirms the direction: low income repeats last week's spend in
+47.8% of weeks and its quantity in 4.7%; high income 21.7% and 16.7%.
 
 This is a mechanistic explanation for why the persona elasticity contrast collapsed in the
 Qwen fits (14B: low −0.998 vs high −0.944, interaction p=0.13). **The two arms are not two

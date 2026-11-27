@@ -499,10 +499,13 @@ def fig_mechanism(out: Path):
     j = judged(LEAD_RUN)
     j = j[j.judge_parse_ok == True]
     j["cond"] = np.where(j.setup == "single_turn", "single-turn", j.trajectory)
+    # The judge files most held spends under budget_division (it misses ~85% of them on the
+    # moving paths; JUDGE_FINDINGS_gpt5mini.md §3), so the two labels are shown as one
+    # family. How often the amount is last week's comes from analyze.spend_anchor instead.
+    j["primary_strategy"] = j.primary_strategy.replace("repeat_prior_spend", "budget_division")
     order = ["single-turn", "random", "inflationary", "deflationary", "constant"]
     strat = [(key, label, STRATEGY_COLORS[key]) for key, label in [
-        ("budget_division", "new dollar amount ÷ price"),
-        ("repeat_prior_spend", "repeat prior spend"),
+        ("budget_division", "dollar amount ÷ price"),
         ("repeat_prior_quantity", "repeat prior quantity"),
         ("round_number", "round number")]]
     share = pd.crosstab(j.cond, j.primary_strategy, normalize="index").reindex(order)
@@ -511,7 +514,7 @@ def fig_mechanism(out: Path):
     for key, lab, col in strat:
         v = share.get(key, pd.Series(0, index=order)).to_numpy() * 100
         ax.barh(yy, v, left=left, color=col, height=0.62, label=lab, zorder=2)
-        dark = key in ("budget_division", "repeat_prior_spend")
+        dark = key == "budget_division"
         for yi, (l, w) in enumerate(zip(left, v)):
             if w >= 9:
                 ax.text(l + w / 2, yy[yi], f"{w:.0f}", ha="center", va="center", fontsize=7.5,
