@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 UPLOAD = ROOT / "zenodo_upload"
 
 # Set once the Zenodo record is published: the number in https://zenodo.org/records/<id>.
-ZENODO_RECORD: str | None = None
+ZENODO_RECORD: str | None = "24597711"  # DOI 10.5281/zenodo.24597711
 
 RUNS = [f"qwen3-{size}-{mode}" for mode in ("think", "direct") for size in ("4b", "8b", "14b")]
 FILES = ["responses.jsonl", "transcripts.jsonl"]

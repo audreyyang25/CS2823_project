@@ -5,12 +5,7 @@
 The repo was reorganised on 2026-11-22 (configs, results and the package were renamed; see
 `git log`). Pull before working on anything below.
 
-1. **Publish the Qwen3 raw replies on Zenodo** (decided 2026-11-24). `python
-   scripts/raw_replies.py pack` has written `zenodo_upload/` (12 gzipped files, ~30 MB, plus
-   `SHA256SUMS.txt`). Upload them as one new Zenodo record, publish it, then set
-   `ZENODO_RECORD` in `scripts/raw_replies.py` to the record number, put the DOI in the
-   README, and check that `python scripts/raw_replies.py fetch` works on a clean clone.
-2. **Paper: stop citing the judge's `repeat_prior_spend` share** (the rest of the old item 3
+1. **Paper: stop citing the judge's `repeat_prior_spend` share** (the rest of the old item 3
    is done, see below). The paper is not in this repo: wherever it reports that share or
    splits it from `budget_division`, merge them as "divide a dollar amount by the price" or
    use the exact count from `elasticity/spend_anchor.txt`. Also check that count matches what
@@ -18,6 +13,9 @@ The repo was reorganised on 2026-11-22 (configs, results and the package were re
 
 ## Done 2026-11-27
 
+- **Qwen3 raw replies published on Zenodo**, record 24597711
+  (doi:10.5281/zenodo.24597711): `ZENODO_RECORD` is set, the README cites the DOI, and
+  `raw_replies.py fetch` restores all 12 files with matching checksums on a clean clone.
 - **Qwen3 no-thinking arms in `fig_spend_memory`.** Reanalysed `qwen3-{4b,8b,14b}-direct`
   from the local `responses.jsonl`: their `spend_anchor.*` files exist, `spend_memory.png`
   shows all nine arms, and the four demeaned/ratio demand plots per arm now say "¢/oz".

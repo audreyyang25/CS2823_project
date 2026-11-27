@@ -66,7 +66,8 @@ The committed results were made with Python 3.11, pandas 3.1.0, numpy 2.4.6, sci
 statistics, but figures may differ by a few pixels, which `git status` will show.
 
 The Qwen3 runs' raw replies (`responses.jsonl`, `transcripts.jsonl`; ~320 MB) are too
-large to commit and are archived on Zenodo. Without them the thinking arms are still
+large to commit and are archived on Zenodo
+([doi:10.5281/zenodo.24597711](https://doi.org/10.5281/zenodo.24597711)). Without them the thinking arms are still
 rebuilt from `reasoning.csv`, which holds every reply, but the no-thinking arms
 (`qwen3-*-direct`) and `figures/spend_vs_price.png` are skipped and their committed
 outputs kept. To rebuild those too, fetch the replies first (checked against SHA-256):
