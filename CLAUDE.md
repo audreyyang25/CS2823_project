@@ -36,10 +36,11 @@ sits at the top and derived outputs go in `demand/`, `elasticity/`, `reasoning/`
 Configs inherit through `extends:` from `configs/base/`; `python -m demand_sim.experiment.config <file>`
 prints one fully resolved. `configs/README.md` explains each arm's settings.
 
-The Qwen3 runs' `responses.jsonl` are not committed (too large); they are on Zenodo and
-`scripts/raw_replies.py fetch` restores them. `analyze.load` rebuilds
-the thinking arms from `reasoning.csv` after checking it holds every reply; the `-direct`
-arms cannot be reanalysed from the repo.
+The Qwen3 runs' `responses.jsonl` are not committed (too large); they are on Zenodo
+(doi:10.5281/zenodo.24597711) and `scripts/raw_replies.py fetch` restores them. Without
+them, `analyze.load` rebuilds the thinking arms from `reasoning.csv` after checking it holds
+every reply, but the `-direct` arms (and figures that read every arm's replies, such as
+`spend_vs_price`) need the fetch first.
 
 ## How a run works
 
@@ -121,8 +122,13 @@ position, and check a new color for color-blind readers before adding it: the pa
 nearly full. Figure files are named for what they show, with no `fig_` prefix
 (`persona.png`, not `fig_persona.png`); the functions that draw them keep `fig_`.
 
-Every figure has been regenerated in this style (2026-11-24). When the re-judge (TODO.md
-item 1) changes the strategy labels, keep `STRATEGY_COLORS` as the indigo ramp with `budget_division` darkest.
+Every figure has been regenerated in this style (2026-11-24). `STRATEGY_COLORS` is an indigo
+ramp with `budget_division` darkest; keep it that way if the strategy labels change again.
+
+The judge undercounts `repeat_prior_spend`: it files most held spends under
+`budget_division`, so `fig_mechanism` merges the two, and how often a model keeps last
+week's dollars is counted exactly by `analyze.spend_anchor` (`elasticity/spend_anchor.txt`),
+never taken from the judge's share.
 
 ## C3
 

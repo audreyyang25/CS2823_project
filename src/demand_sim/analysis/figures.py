@@ -26,8 +26,8 @@ from matplotlib.patches import Patch
 
 from ..experiment.config import ExperimentConfig
 from ..layout import output
-from .analyze import (SAME_SPEND, anchor_panel, drop_unstated, excluded_keys, load,
-                      poisson_fit)
+from .analyze import (SAME_SPEND, anchor_panel, axis_labels, demand_shape, drop_unstated,
+                      excluded_keys, load, plot, poisson_fit)
 from .runs import load_runs
 from .style import (FIGURE_RC, label_axes, panel_title,
                     ARM_MARKERS, FAMILY_COLORS, GRID, INK, MUTED, OTHER_COLOR, PERSONA_COLORS,
@@ -117,6 +117,47 @@ def h2(run):
 
 
 # ------------------------------------------------------------------ paper figures
+DEMAND_CURVES_RUN = "gpt-4o-mini-direct"
+
+
+def fig_demand_curves(out: Path):
+    """The example demand curves (gpt-4o-mini, no reasoning; mean ± SE): the run's own
+    demand_curves_own_y.png, drawn at poster resolution (400 dpi, ~230 ppi at 16 in)."""
+    run = next(r for r in ARMS if r.dir == DEMAND_CURVES_RUN)
+    summary = pd.read_csv(output(run.path, "summary.csv"))
+    plot(summary, out / "demand_curves.png", axis_labels(run.path), sharey=False, dpi=400)
+
+
+def demand_shape_table(out: Path):
+    """Not a figure: analyze.demand_shape for every arm, written to demand_shape.csv, with
+    the counts the paper quotes in demand_shape.txt (single-turn curves that rise with
+    price, and how many rises are significant; multi-turn curves that slope down)."""
+    tab = pd.concat([demand_shape(pd.read_csv(output(r.path, "summary.csv")))
+                     .assign(arm=r.label) for r in ARMS], ignore_index=True)
+    tab = tab[["arm"] + [c for c in tab.columns if c != "arm"]]
+    tab.to_csv(out / "demand_shape.csv", index=False)
+    st = tab[tab.condition == "single_turn"]
+    mt_ = tab[tab.condition.isin([f"multi_turn/{t}" for t in
+                                  ("inflationary", "deflationary", "random")])]
+    sig = st[st.significant].sort_values("p_rise")
+    lines = [
+        "Demand-curve shape, every arm (analyze.demand_shape on each summary.csv).",
+        f"Single-turn curves where demand rises somewhere as price rises: "
+        f"{st.rises.sum()}/{len(st)}",
+        f"  ... with a significant rise (Welch t, adjacent prices, p < 0.05): "
+        f"{len(sig)}/{len(st)}; also below 0.05/5 (Bonferroni over a curve's 5 steps): "
+        f"{(sig.p_rise < 0.01).sum()}",
+    ]
+    lines += [f"    {r.arm}, {r.persona}: {r.step}¢, {r.rise:+.0%}, p = {r.p_rise:.2g}"
+              for r in sig.itertuples()]
+    lines.append(f"Multi-turn curves (inflationary, deflationary, random) that never rise: "
+                 f"{(~mt_.rises).sum()}/{len(mt_)}")
+    lines += [f"    rises: {r.arm}, {r.persona}, {r.condition}"
+              for r in mt_[mt_.rises].itertuples()]
+    (out / "demand_shape.txt").write_text("\n".join(lines) + "\n", encoding="utf8")
+    print("\n".join(lines))
+
+
 def fig_sensitivity_weekly(out: Path, vertical: bool = False):
     """Single-turn vs week-by-week elasticity, lead model: personas side by side, or
     stacked (`vertical`, for a single-column layout)."""
@@ -719,7 +760,7 @@ def weekly_elasticity_thinking(out: Path, persona: str = "low"):
     save(fig, out, "weekly_elasticity_thinking", dpi=200)
 
 
-PAPER_FIGURES = [fig_sensitivity_weekly, fig_sensitivity_weekly_vertical, fig_path_ratio,
+PAPER_FIGURES = [fig_demand_curves, demand_shape_table, fig_sensitivity_weekly, fig_sensitivity_weekly_vertical, fig_path_ratio,
                  fig_path_premium_vertical, fig_path_premium, fig_last_price,
                  fig_spend_memory,
                  fig_persona, fig_persona_vertical,

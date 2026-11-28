@@ -7,6 +7,8 @@ come from `python -m demand_sim.analysis.analyze <run>`.
 
 | Figure | Function | Reads |
 |---|---|---|
+| `demand_curves.png` | `fig_demand_curves` | gpt-4o-mini (no reasoning): `summary.csv`, at 400 dpi |
+| `demand_shape.csv`, `.txt` | `demand_shape_table` | every arm: `summary.csv`; counts of rising single-turn curves (and significant rises) and downward multi-turn curves |
 | `sensitivity_weekly.png` | `fig_sensitivity_weekly` | lead run: elasticities, weekly elasticity |
 | `sensitivity_weekly_vertical.png` | `fig_sensitivity_weekly_vertical` | same, personas stacked |
 | `path_ratio.png` | `fig_path_ratio` | lead run: replies |

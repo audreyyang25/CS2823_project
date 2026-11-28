@@ -1,0 +1,73 @@
+arm,condition,persona,rises,n_rising_steps,step,rise,p_rise,significant
+gpt-5-mini,multi_turn/deflationary,high,False,0,,,,False
+gpt-5-mini,multi_turn/deflationary,low,False,0,,,,False
+gpt-5-mini,multi_turn/inflationary,high,False,0,,,,False
+gpt-5-mini,multi_turn/inflationary,low,False,0,,,,False
+gpt-5-mini,multi_turn/random,high,False,0,,,,False
+gpt-5-mini,multi_turn/random,low,False,0,,,,False
+gpt-5-mini,single_turn,high,True,2,8->10,0.08631067026194139,0.5260307839847255,False
+gpt-5-mini,single_turn,low,False,0,,,,False
+"gpt-4o-mini, CoT",multi_turn/deflationary,high,False,0,,,,False
+"gpt-4o-mini, CoT",multi_turn/deflationary,low,False,0,,,,False
+"gpt-4o-mini, CoT",multi_turn/inflationary,high,False,0,,,,False
+"gpt-4o-mini, CoT",multi_turn/inflationary,low,False,0,,,,False
+"gpt-4o-mini, CoT",multi_turn/random,high,False,0,,,,False
+"gpt-4o-mini, CoT",multi_turn/random,low,False,0,,,,False
+"gpt-4o-mini, CoT",single_turn,high,True,2,8->10,0.2776136609265798,0.34646884575365594,False
+"gpt-4o-mini, CoT",single_turn,low,False,0,,,,False
+gpt-4o-mini,multi_turn/deflationary,high,False,0,,,,False
+gpt-4o-mini,multi_turn/deflationary,low,False,0,,,,False
+gpt-4o-mini,multi_turn/inflationary,high,False,0,,,,False
+gpt-4o-mini,multi_turn/inflationary,low,False,0,,,,False
+gpt-4o-mini,multi_turn/random,high,False,0,,,,False
+gpt-4o-mini,multi_turn/random,low,False,0,,,,False
+gpt-4o-mini,single_turn,high,True,2,6->8,0.1261351052048727,0.5317516846994802,False
+gpt-4o-mini,single_turn,low,True,3,8->10,0.8575581395348837,0.0002738355137000594,True
+"Qwen3-4B, thinking",multi_turn/deflationary,high,True,1,,,,False
+"Qwen3-4B, thinking",multi_turn/deflationary,low,False,0,,,,False
+"Qwen3-4B, thinking",multi_turn/inflationary,high,False,0,,,,False
+"Qwen3-4B, thinking",multi_turn/inflationary,low,False,0,,,,False
+"Qwen3-4B, thinking",multi_turn/random,high,False,0,,,,False
+"Qwen3-4B, thinking",multi_turn/random,low,False,0,,,,False
+"Qwen3-4B, thinking",single_turn,high,False,0,,,,False
+"Qwen3-4B, thinking",single_turn,low,False,0,,,,False
+"Qwen3-4B, no-think",multi_turn/deflationary,high,False,0,,,,False
+"Qwen3-4B, no-think",multi_turn/deflationary,low,False,0,,,,False
+"Qwen3-4B, no-think",multi_turn/inflationary,high,False,0,,,,False
+"Qwen3-4B, no-think",multi_turn/inflationary,low,False,0,,,,False
+"Qwen3-4B, no-think",multi_turn/random,high,False,0,,,,False
+"Qwen3-4B, no-think",multi_turn/random,low,False,0,,,,False
+"Qwen3-4B, no-think",single_turn,high,True,2,8->10,42.57,9.921314495258489e-14,True
+"Qwen3-4B, no-think",single_turn,low,True,1,8->10,1.915451895043732,6.641929556657416e-30,True
+"Qwen3-8B, thinking",multi_turn/deflationary,high,False,0,,,,False
+"Qwen3-8B, thinking",multi_turn/deflationary,low,False,0,,,,False
+"Qwen3-8B, thinking",multi_turn/inflationary,high,False,0,,,,False
+"Qwen3-8B, thinking",multi_turn/inflationary,low,False,0,,,,False
+"Qwen3-8B, thinking",multi_turn/random,high,False,0,,,,False
+"Qwen3-8B, thinking",multi_turn/random,low,False,0,,,,False
+"Qwen3-8B, thinking",single_turn,high,True,2,8->10,0.5544085393033575,0.006678702379334758,True
+"Qwen3-8B, thinking",single_turn,low,True,1,5->6,0.014835915452398707,0.8562557552881127,False
+"Qwen3-8B, no-think",multi_turn/deflationary,high,False,0,,,,False
+"Qwen3-8B, no-think",multi_turn/deflationary,low,False,0,,,,False
+"Qwen3-8B, no-think",multi_turn/inflationary,high,False,0,,,,False
+"Qwen3-8B, no-think",multi_turn/inflationary,low,False,0,,,,False
+"Qwen3-8B, no-think",multi_turn/random,high,False,0,,,,False
+"Qwen3-8B, no-think",multi_turn/random,low,False,0,,,,False
+"Qwen3-8B, no-think",single_turn,high,True,3,8->10,5.208424507658643,4.036943595125279e-09,True
+"Qwen3-8B, no-think",single_turn,low,True,4,8->10,0.9339970501474926,0.0002131484250499188,True
+"Qwen3-14B, thinking",multi_turn/deflationary,high,False,0,,,,False
+"Qwen3-14B, thinking",multi_turn/deflationary,low,False,0,,,,False
+"Qwen3-14B, thinking",multi_turn/inflationary,high,False,0,,,,False
+"Qwen3-14B, thinking",multi_turn/inflationary,low,False,0,,,,False
+"Qwen3-14B, thinking",multi_turn/random,high,False,0,,,,False
+"Qwen3-14B, thinking",multi_turn/random,low,False,0,,,,False
+"Qwen3-14B, thinking",single_turn,high,True,1,8->10,0.0020499168053245143,0.9911495611115742,False
+"Qwen3-14B, thinking",single_turn,low,True,2,6->8,2.730254910154618,0.3652384686061509,False
+"Qwen3-14B, no-think",multi_turn/deflationary,high,False,0,,,,False
+"Qwen3-14B, no-think",multi_turn/deflationary,low,False,0,,,,False
+"Qwen3-14B, no-think",multi_turn/inflationary,high,False,0,,,,False
+"Qwen3-14B, no-think",multi_turn/inflationary,low,False,0,,,,False
+"Qwen3-14B, no-think",multi_turn/random,high,False,0,,,,False
+"Qwen3-14B, no-think",multi_turn/random,low,False,0,,,,False
+"Qwen3-14B, no-think",single_turn,high,True,2,8->10,26.89219928297688,1.995467926070335e-26,True
+"Qwen3-14B, no-think",single_turn,low,False,0,,,,False

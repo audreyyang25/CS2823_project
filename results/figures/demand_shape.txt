@@ -1,0 +1,12 @@
+Demand-curve shape, every arm (analyze.demand_shape on each summary.csv).
+Single-turn curves where demand rises somewhere as price rises: 13/18
+  ... with a significant rise (Welch t, adjacent prices, p < 0.05): 7/18; also below 0.05/5 (Bonferroni over a curve's 5 steps): 7
+    Qwen3-4B, no-think, low: 8->10¢, +192%, p = 6.6e-30
+    Qwen3-14B, no-think, high: 8->10¢, +2689%, p = 2e-26
+    Qwen3-4B, no-think, high: 8->10¢, +4257%, p = 9.9e-14
+    Qwen3-8B, no-think, high: 8->10¢, +521%, p = 4e-09
+    Qwen3-8B, no-think, low: 8->10¢, +93%, p = 0.00021
+    gpt-4o-mini, low: 8->10¢, +86%, p = 0.00027
+    Qwen3-8B, thinking, high: 8->10¢, +55%, p = 0.0067
+Multi-turn curves (inflationary, deflationary, random) that never rise: 53/54
+    rises: Qwen3-4B, thinking, high, multi_turn/deflationary

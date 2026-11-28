@@ -202,6 +202,40 @@ def arc_elasticities(summary: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def demand_shape(summary: pd.DataFrame, alpha: float = 0.05) -> pd.DataFrame:
+    """Does each demand curve slope down, and where it rises with price, is the rise real?
+
+    One row per condition x persona over the conditions with more than one price.
+    `rises`: mean quantity goes up somewhere between adjacent prices. For every such
+    step, a two-sided Welch t-test on the two cells' means (from summary.csv's sd_q and
+    n); `p_rise` and `step` are the most significant one, `significant` is p < alpha.
+    The test assumes independent replies, which holds in single-turn (one chat per
+    reply) but not multi-turn (a chat answers at several prices), so multi-turn rows
+    get the count only, p left blank.
+    """
+    rows = []
+    for (cond, persona), g in summary.groupby(["condition", "persona"]):
+        g = g.sort_values("price")
+        if g.price.nunique() < 2:
+            continue
+        best = (np.nan, "", np.nan)  # (p, step, relative rise)
+        steps = list(zip(g.itertuples(), g.iloc[1:].itertuples()))
+        rises = [(a, b) for a, b in steps if b.mean_q > a.mean_q]
+        if cond == "single_turn":
+            for a, b in rises:
+                va, vb = a.sd_q ** 2 / a.n, b.sd_q ** 2 / b.n
+                se = np.sqrt(va + vb)
+                df = (va + vb) ** 2 / (va ** 2 / (a.n - 1) + vb ** 2 / (b.n - 1))
+                p = 2 * stats.t.sf((b.mean_q - a.mean_q) / se, df)
+                if not p >= best[0]:  # also replaces the initial NaN
+                    best = (p, f"{a.price:g}->{b.price:g}", b.mean_q / a.mean_q - 1)
+        rows.append({"condition": cond, "persona": persona, "rises": bool(rises),
+                     "n_rising_steps": len(rises), "step": best[1],
+                     "rise": best[2], "p_rise": best[0],
+                     "significant": bool(best[0] < alpha)})
+    return pd.DataFrame(rows)
+
+
 def hypothesis_tests(ok: pd.DataFrame) -> str:
     out = []
 
@@ -316,7 +350,7 @@ def condition_style(cond: str, one_price: bool = False) -> dict:
 @plt.rc_context(FIGURE_RC)
 def plot(summary: pd.DataFrame, path: Path, labels: tuple[str, str] = ("price", "mean quantity"),
          sharey: bool = True, mode: str = "raw",
-         base: dict[str, tuple[float, float, float]] | None = None) -> None:
+         base: dict[str, tuple[float, float, float]] | None = None, dpi: int = 200) -> None:
     """One panel per persona. sharey=True puts personas on one y scale, so levels compare
     directly; sharey=False fits each panel's y-axis to its own data, so the shape of a
     persona whose quantities are much smaller is not flattened against the other's.
@@ -373,7 +407,7 @@ def plot(summary: pd.DataFrame, path: Path, labels: tuple[str, str] = ("price", 
         panel_title(ax, title)
     axes[0][-1].legend(frameon=False, fontsize=8)
     fig.tight_layout()
-    fig.savefig(path, dpi=200, bbox_inches="tight")
+    fig.savefig(path, dpi=dpi, bbox_inches="tight")
     plt.close(fig)
 
 

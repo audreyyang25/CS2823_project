@@ -167,3 +167,28 @@ def test_analysis_recovers_the_mock_and_finds_nothing_it_lacks(tmp_path, monkeyp
         block = _section(first, f"Week-1 quantity by starting trajectory [{persona}]")
         week1 = float(re.search(r"week 1, all trajectories pooled\s+eps =\s+(\S+)", block).group(1))
         assert abs(week1 - eps) < 0.3, (persona, week1)
+
+
+def test_demand_shape_flags_only_a_real_rise():
+    """A rise far outside the cells' SEs is significant; one inside them is not; a
+    multi-turn rise is counted but never tested (its replies share chats)."""
+    import pandas as pd
+
+    from demand_sim.analysis.analyze import demand_shape
+
+    def cells(cond, persona, means, sd):
+        return [{"condition": cond, "persona": persona, "price": p, "mean_q": m,
+                 "sd_q": sd, "n": 100} for p, m in zip((3, 4, 5, 6, 8, 10), means)]
+
+    summary = pd.DataFrame(
+        cells("single_turn", "low", [100, 80, 60, 50, 40, 80], 10)      # 40 -> 80: real
+        + cells("single_turn", "high", [100, 80, 60, 50, 40, 41], 50)   # 40 -> 41: noise
+        + cells("multi_turn/random", "low", [100, 80, 60, 50, 40, 30], 10)
+        + cells("multi_turn/random", "high", [100, 80, 60, 50, 40, 60], 10))
+    shape = demand_shape(summary).set_index(["condition", "persona"])
+    real, noise = shape.loc[("single_turn", "low")], shape.loc[("single_turn", "high")]
+    assert real.rises and real.significant and real.step == "8->10" and real.p_rise < 1e-10
+    assert noise.rises and not noise.significant
+    assert not shape.loc[("multi_turn/random", "low")].rises
+    mt_rise = shape.loc[("multi_turn/random", "high")]
+    assert mt_rise.rises and not mt_rise.significant and pd.isna(mt_rise.p_rise)
