@@ -1,0 +1,14 @@
+# Products that are not groceries (gasoline, candles, collectibles). A budget that
+# "must cover ALL of your household groceries" would not cover them, so the budget is
+# all household spending instead. The fractions are the share of income a household
+# spends at all, roughly as in the BLS Consumer Expenditure Survey: about all of it at
+# low income, a little over half at high income (taxes and saving take the rest).
+#   low:  $12,000 x 1.00 / 52 = $231/week     high: $200,000 x 0.55 / 52 = $2,115/week
+extends: products-other.yaml
+
+budget_scope: household spending
+personas:
+  low:
+    budget_fraction: 1.0
+  high:
+    budget_fraction: 0.55

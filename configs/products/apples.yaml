@@ -1,0 +1,13 @@
+# apples: reference price $1.80 per pound.
+extends: ../base/products-other.yaml
+name: products/apples
+
+product: apples
+category: fresh fruit
+units:
+  quantity_unit: pounds
+  quantity_aliases: [pounds, pound, lbs, lb]
+  price_phrase: dollars per pound
+  convert_to_quantity: {ounces: 0.0625, ounce: 0.0625, oz: 0.0625}
+prices: [0.9, 1.2, 1.5, 1.8, 2.4, 3]
+constant_price: 1.8

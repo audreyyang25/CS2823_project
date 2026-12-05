@@ -113,6 +113,10 @@ class ExperimentConfig:
     # Whether a turn's reasoning stays in the context later turns see. Off, as with
     # reasoning models, keeps the history comparable to non-reasoning runs.
     keep_reasoning_in_history: bool = False
+    # What the persona's budget must cover, for products that are not groceries
+    # (configs/products/). None keeps the original "household groceries" wording, so
+    # every main run's prompt and saved config are unchanged.
+    budget_scope: str | None = None
     model: ModelConfig = field(default_factory=ModelConfig)
 
     @property
@@ -129,10 +133,16 @@ class ExperimentConfig:
 
 
 def _merge(base: dict, override: dict) -> dict:
-    """`override` on top of `base`: nested mappings merge, everything else is replaced."""
+    """`override` on top of `base`: nested mappings merge, everything else is replaced.
+
+    A null value removes the key, so a config can drop an entry it inherited (the
+    product sweep drops rice's pounds-to-ounces conversion this way).
+    """
     out = dict(base)
     for key, value in override.items():
-        if isinstance(value, dict) and isinstance(out.get(key), dict):
+        if value is None:
+            out.pop(key, None)
+        elif isinstance(value, dict) and isinstance(out.get(key), dict):
             out[key] = _merge(out[key], value)
         else:
             out[key] = value

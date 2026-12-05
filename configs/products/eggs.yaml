@@ -1,0 +1,13 @@
+# eggs: reference price $3.60 per dozen.
+extends: ../base/products-other.yaml
+name: products/eggs
+
+product: eggs
+category: dairy and eggs
+units:
+  quantity_unit: dozen
+  quantity_aliases: [dozen, dozens, cartons, carton]
+  price_phrase: dollars per dozen
+  convert_to_quantity: {eggs: 0.08333, egg: 0.08333}
+prices: [1.8, 2.4, 3, 3.6, 4.8, 6]
+constant_price: 3.6

@@ -14,6 +14,7 @@ come from `python -m demand_sim.analysis.analyze <run>`.
 | `path_ratio.png` | `fig_path_ratio` | lead run: replies |
 | `path_premium.png` | `fig_path_premium` | every arm: `tests.txt` |
 | `path_premium_vertical.png` | `fig_path_premium_vertical` | same, portrait (poster) |
+| `path_premium_parts.png`, `.csv` | `fig_path_premium_parts` | every arm with replies: week-1 spend gap and later drift, summing to the path premium |
 | `last_price.png` | `fig_last_price` | every arm: `elasticity_dynamics.txt` |
 | `spend_memory.png` | `fig_spend_memory` | every arm with replies: `analyze.anchor_panel` |
 | `persona.png` | `fig_persona` | every arm: elasticities, summary |
@@ -22,4 +23,6 @@ come from `python -m demand_sim.analysis.analyze <run>`.
 | `mechanism.png`, `mechanism_points.csv` | `fig_mechanism` | judged arms: judge labels, elasticities |
 | `robustness_elasticity.png`, `.csv` | `robustness_elasticity` | every arm: elasticities |
 | `spend_vs_price.png` | `spend_vs_price` | every arm: replies |
+| `spend_vs_price_paths.png` | `spend_vs_price_paths` | every arm: replies, inflationary (top) and deflationary (bottom) paths |
 | `weekly_elasticity_thinking.png` | `weekly_elasticity_thinking` | Qwen3 arms: weekly elasticity |
+| `products.png`, `products.csv` | `fig_products` | product sweep (`results/products/`, appendix): single-turn demand curve per product, and the selection metrics per product × persona |

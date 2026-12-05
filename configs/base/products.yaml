@@ -1,0 +1,13 @@
+# The product sweep (paper appendix): the qwen3-8b-direct arm, asked about other
+# products, single-turn only. Each configs/products/<product>.yaml extends this and
+# changes only the product, its units and its price grid, so the prompt is the main
+# runs' word for word apart from the product (and, for non-groceries, budget_scope).
+#
+# Every price grid is the product's reference price times the rice grid's ratios
+# (3, 4, 5, 6, 8, 10 over 6), so elasticities compare across products. Reference
+# prices are rough 2025-26 US shelf prices; a price is written k * (3..10) with
+# reference 6k, so each grid is round numbers.
+extends: ../qwen3-8b-direct.yaml
+
+setups: [single_turn]   # the appendix compares demand curves, not price paths
+n_trials: 50            # 6 prices x 2 personas x 50 = 600 calls per product

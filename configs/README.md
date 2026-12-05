@@ -28,6 +28,13 @@ everything an arm runs with:
 `smoke/` holds cheap shakeouts, each extending the arm it tests; they write to
 `results/smoke/`, which is not committed.
 
+`products/` is the product sweep for the paper's appendix, which shows why rice is the
+test good (see "The product sweep" below). It writes to `results/products/`, outside
+`runs.yaml`.
+
+A `null` in an override removes the inherited key, which is how a product drops rice's
+pounds-to-ounces conversion.
+
 ## Why the settings are what they are
 
 **gpt-5-mini.** Effort `minimal` used no reasoning tokens at all on a probe
@@ -69,3 +76,39 @@ ability changes demand.
 lengths they measure are real rather than the cap, and run five weeks so a collapse
 in reasoning by turn would show. The gpt-4o-mini one checks the gateway key and that
 replies parse.
+
+## The product sweep
+
+We first chose rice by trying other products in chat interfaces, and those chats
+weren't saved. `products/` re-runs that comparison systematically: `qwen3-8b-direct`,
+single-turn, 50 trials, so 600 calls per product. Only the product changes. A test
+checks that each config differs from `qwen3-8b-direct` only in the product, its units
+and wording, the price grid, the budget wording (below) and the grid size. Twelve
+products are grouped by why each was expected to make a worse test good than rice:
+
+| Group | Products | Unit |
+|---|---|---|
+| divisible staple | rice (control), dried beans, flour, potatoes | oz; lb |
+| perishable | strawberries, apples, milk | lb; gallon |
+| necessity | eggs, toilet paper, gasoline | dozen; roll; gallon |
+| discrete, pricey | scented candles, Labubu blind boxes | each |
+
+**Prices.** Each grid is the product's reference price (a rough 2025-26 US shelf price,
+in the config's first line) times the rice grid's ratios, 3, 4, 5, 6, 8 and 10 over 6.
+A test enforces this, so elasticities compare across products. Prices are in dollars
+("3.3 dollars per gallon"), except rice, which keeps its cents.
+
+**Budget.** For gasoline, candles and Labubu, `base/products-nongrocery.yaml` sets
+`budget_scope: household spending` (the prompt says the budget must cover "ALL of your
+household spending" instead of "groceries"). Because a grocery-sized budget would not
+cover those products, it also raises the budget to the share of income a household
+spends at all, roughly as in the BLS Consumer Expenditure Survey: 1.0 at low income
+($231 a week) and 0.55 at high ($2,115). Every other product, and every main run, keeps
+the grocery wording and budget unchanged.
+
+**What decides the appendix** (in `results/figures/products.csv`, settled before the
+run): parse rate and unit mismatches (does the model answer in the unit asked), the share
+of answers of 0-2 and the number of distinct answers (is the quantity fine-grained
+enough for a curve), and the median amount and spend at the reference price (is it
+plausible for a household's week). The elasticity is reported, but it is the result, not
+a selection criterion.

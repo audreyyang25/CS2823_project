@@ -49,6 +49,10 @@ def analysis() -> bool:
         if output(run.path, "judgements.jsonl").exists():
             ok &= step(f"judge report {run.dir}", "-m", "demand_sim.judging.judge_report",
                        str(run.path))
+    # The product sweep (appendix): not in runs.yaml, and its replies are committed.
+    for path in sorted((ROOT / "results" / "products").glob("*/config.yaml")):
+        ok &= step(f"analyze products/{path.parent.name}", "-m",
+                   "demand_sim.analysis.analyze", str(path.parent))
     ok &= step("figures", "-m", "demand_sim.analysis.figures")
     if skipped:
         print(f"\nskipped (replies not committed; outputs kept as they are): "

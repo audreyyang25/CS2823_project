@@ -1,4 +1,4 @@
-# Technical setup (methods outline for the paper)
+# Methods
 
 Two inference paths produce every result in this project, behind one interface
 (`backends.py: generate(conversations, seeds)`) so that the experimental design, prompt
@@ -16,9 +16,9 @@ and the C3 job records; figures are not estimates unless labelled as such.
 
 ---
 
-## 0. Shared experimental design (state once, before either path)
+## 0. Shared experimental design
 
-Both paths run the same grid, so this belongs in the paper before the infrastructure split.
+Both paths run the same grid.
 
 **Task.** An LLM is given an income persona and asked, in a simulated weekly grocery
 setting, how much rice to buy at a stated price. Product is rice in **ounces** priced in
@@ -56,8 +56,8 @@ cell — so 6000, not the 9600 a naive 2×4×2×6×100 count implies.)
 **Execution order: lockstep by turn, not by session.** At turn *t*, every still-active
 session has its next user message appended and **all of them are sent to the backend as one
 batch**. Multi-turn histories therefore build sequentially while each turn still receives
-full batching. Worth stating in the paper because it is what makes 6000 multi-turn calls
-affordable on one GPU, and because it determines the failure granularity (see §1.6).
+full batching. This is what makes 6000 multi-turn calls affordable on one GPU, and it
+determines the failure granularity (see §1.6).
 
 **Determinism and seeding.** Per-call seeds and the random-trajectory shuffles are keyed on
 **session identity**, never on grid position:
@@ -148,7 +148,7 @@ one `SamplingParams` **per conversation** so each call carries its own seed.
 | `gpu_memory_utilization` | 0.93 | 0.93 |
 | `chat_template_kwargs` | `{enable_thinking: true}` | `{enable_thinking: false}` |
 
-Points worth making explicit in the paper:
+Notes on these settings:
 
 - **The Qwen3 sampling values are from the model card's thinking-mode recipe, not tuning.**
   Qwen warns that greedy or under-truncated sampling falls into endless repetition — which
@@ -174,7 +174,7 @@ Points worth making explicit in the paper:
   Qwen3 benchmark. It measures "does this model reason when invited", **not** "does
   reasoning capability change demand".
 
-### 1.6 Resumability, and the failure mode worth reporting
+### 1.6 Resumability, and a failure mode
 Legacy storage keeps nothing between jobs, so resumption goes through the upload:
 `run.sh --resume-from c3_resume/<name>`, staged from the previous `c3 pull`. An
 output directory is resumable and extendable — re-running replays saved rows into each
@@ -234,8 +234,8 @@ missing and picked up by a resumed run. Contrast with Path A, where the unit of 
 the whole GPU batch.
 
 ### 2.2 Three hosted arms
-The two reasoning arms are *different modes of the API*, not just different models, and
-the paper should separate them; the direct arm is the no-reasoning baseline for both.
+The two reasoning arms are *different modes of the API*, not just different models, so
+they are reported separately; the direct arm is the no-reasoning baseline for both.
 
 | | gpt-4o-mini (direct) | gpt-4o-mini (prompted CoT) | gpt-5-mini (reasoning model) |
 |---|---|---|---|
@@ -267,7 +267,7 @@ report:
 3. **`max_output_tokens` includes the hidden reasoning**, so it must be ~1000, not the 16
    that suffices for a bare integer.
 
-Calibration worth stating: **effort `minimal` produced zero reasoning tokens** on
+Calibration: **effort `minimal` produced zero reasoning tokens** on
 gpt-5-mini and is therefore not a reasoning arm at all; `low` is the cheapest setting that
 actually reasons.
 
@@ -350,7 +350,7 @@ Completions) or `status == "incomplete"` with `incomplete_details.reason ==
 
 ---
 
-## 4. Reproducibility statement (suggested wording)
+## 4. Reproducibility
 
 > All open-weight inference ran as single-GPU batch jobs (1 × NVIDIA L40, 48 GB) with vLLM
 > 0.19.1 / PyTorch 2.10.0 on CUDA 12, pinned by the provider's CUDA 12.2 driver; the
@@ -368,7 +368,7 @@ Completions) or `status == "incomplete"` with `incomplete_details.reason ==
 > closely on the same vLLM version and GPU type but does not guarantee bit-identical
 > outputs, since batch composition can change floating-point results.
 
-### Limitations to carry into the paper
+### Limitations
 1. **Prompt anchoring dominates quantity levels.** With `(e.g., 0, 8, 16)` in the system
    prompt, 6 of 8 answers were exactly 8 or 16; removing it swung answers to 5–10,000. The
    anchor is now gone from both prompts, but **no reasoning run predates its removal**, so

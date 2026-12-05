@@ -1,16 +1,13 @@
 # What the chain of thought says about each price trajectory
 
-> **Status, 2026-11-24.** Redone from the re-judge (`TODO.md`, item 1): every label, number
-> and table below comes from the judge's revised strategy list (commit `e389e77`), run over
-> all 6000 replies. `round_number_direct` and `round_number_converted` are now one label,
-> `round_number`, with the unit carried by the separate `quantity_in_other_unit` field; the
-> old `anchor_prior_quantity` is split into `repeat_prior_quantity` and `repeat_prior_spend`;
-> `budget_division` now means choosing a *new* dollar amount and dividing. The exclusion rule
-> (`docs/METHODS.md` §3) removes no reply from this run. Each cross-cutting finding says
-> whether it survives the new labels. Current numbers:
+> **Scope.** Every label, number and table below comes from the judge (strategy list in
+> `src/demand_sim/judging/judge.py`) run over all 6000 replies. `budget_division` means
+> choosing a *new* dollar amount and dividing it by the price; the unit of a `round_number`
+> answer is carried by the separate `quantity_in_other_unit` field. The exclusion rule
+> (`docs/METHODS.md` §3) removes no reply from this run. Current numbers:
 > `results/gpt-4o-mini-cot/judge/judge_report.txt`.
 >
-> **2026-11-27: the `repeat_prior_spend` share is an undercount; don't cite it.** As in
+> **The `repeat_prior_spend` share is an undercount.** As in
 > gpt-5-mini (`JUDGE_FINDINGS_gpt5mini.md` §3), the judge files most replies that keep last
 > week's dollars under `budget_division`. Read the two as one family, "divide a dollar amount
 > by the price" (`mechanism.png` panel (a) merges them). The exact, judge-free count
@@ -138,7 +135,7 @@ quantity reproduces it exactly (see Caveats).
 
 400 oz is 25 lb of rice in one week for one household, and 400 oz is the 9th most common answer
 in the whole run (2.9%). The reasoning contains no consumption check at all — "bargain" is the
-entire argument. This is the `No sense of scale` problem in CLAUDE.md, in the model's own words.
+entire argument. This is the "no sense of scale" limitation (`docs/METHODS.md`, Limitations), in the model's own words.
 
 ---
 
@@ -402,7 +399,7 @@ elasticities assumes a common behavioural model that the scratchpads say does no
   shares are therefore an upper bound.
 - **This run is not comparable to the Qwen pilots.** It is gpt-4o-mini with
   `elicit_reasoning: true`, a separate treatment arm, and `keep_reasoning_in_history: true`
-  (needed because with it off, prompted reasoning collapses after week 2 — see CLAUDE.md).
+  (needed because with it off, prompted reasoning collapses from week 3 — see `configs/README.md`).
   Asking for reasoning may itself change the decision, so the findings here describe the
   reasoning arm and are a hypothesis, not a measurement, about the silent runs.
 - **The judge is an 8B model** reading a frontier model's prose. 76.2% verification is the

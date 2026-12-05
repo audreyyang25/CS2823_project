@@ -1,0 +1,13 @@
+# all-purpose flour: reference price $0.60 per pound.
+extends: ../base/products-other.yaml
+name: products/flour
+
+product: all-purpose flour
+category: baking staples
+units:
+  quantity_unit: pounds
+  quantity_aliases: [pounds, pound, lbs, lb]
+  price_phrase: dollars per pound
+  convert_to_quantity: {ounces: 0.0625, ounce: 0.0625, oz: 0.0625}
+prices: [0.3, 0.4, 0.5, 0.6, 0.8, 1]
+constant_price: 0.6

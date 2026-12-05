@@ -1,15 +1,13 @@
 # What gpt-5-mini's reasoning says about each price trajectory
 
-> **Status, 2026-11-24.** Redone from the re-judge (`TODO.md`, item 1): same 5013 replies, the
-> judge's revised strategy list (commit `e389e77`), and the exclusion rule
-> (`docs/METHODS.md` §3), which leaves out 34 of them. Every share is now out of the 4976
-> parsed judgements that remain. Where a finding changed under the new labels, the text says
-> so. Current numbers: `results/gpt-5-mini-think-low/judge/judge_report.txt`; panel (a) of
+> **Scope.** 5013 replies with reasoning summaries, judged with the strategy list in
+> `src/demand_sim/judging/judge.py`. The exclusion rule (`docs/METHODS.md` §3) leaves out 34
+> of them, so every share is out of the 4976 parsed judgements that remain. Current numbers: `results/gpt-5-mini-think-low/judge/judge_report.txt`; panel (a) of
 > `results/figures/mechanism.png` plots the per-condition shares.
 >
-> **2026-11-27: don't cite the `repeat_prior_spend` share.** The judge files most held spends
+> **The `repeat_prior_spend` share is an undercount.** The judge files most held spends
 > under `budget_division` (§3), so the two are reported as one family, "divide a dollar amount
-> by the price", and `mechanism.png` panel (a) now merges them. For how often the amount is
+> by the price", and `mechanism.png` panel (a) merges them. For how often the amount is
 > last week's, use the exact, judge-free count from `analyze.spend_anchor`
 > (`results/gpt-5-mini-think-low/elasticity/spend_anchor.txt`): on the moving paths, weeks
 > 2–6, the spend is within 2% of last week's in **84.9%** of weeks (low income) and **50.8%**
@@ -437,7 +435,7 @@ gpt-5-mini's does not drift: $10.00 at four of six prices and within 4% at the o
 70% of its moving-price replies spend what they spent the week before (41% for 4o-mini). That is
 textbook unit elasticity, arrived at by arithmetic, in a second model family. **This is a
 property of budget-constrained LLM consumer role-play under this prompt, not a gpt-4o-mini
-quirk**, and it strengthens CLAUDE.md's conclusion that the headline elasticities are a prompt
+quirk**, and it strengthens the conclusion (`docs/METHODS.md`, Limitations 3) that the headline elasticities are a prompt
 artifact requiring a prompt arm to fix — not more trials, and not a different model.
 
 **The differences need a revised reading.** The low persona's `budget_division` share is 21.5
@@ -472,7 +470,7 @@ Both runs still land on the same elasticity by the same route.
   argument for having the arithmetic check.
 - **The judge is an 8B model.** Strategy *shares* are only as good as its labelling; the quoted
   examples and the verification rate are the parts that stand on their own.
-- **`reasoning_effort: low`.** CLAUDE.md records that `minimal` does no reasoning at all on
+- **`reasoning_effort: low`.** `minimal` does no reasoning at all on
   gpt-5-mini, so `low` is the cheapest setting that reasons. A higher effort is a different arm
   and might not reason this way.
 - **Asking for reasoning may change the decision.** Neither this run nor the 4o-mini one is a

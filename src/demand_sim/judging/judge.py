@@ -37,7 +37,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
@@ -123,7 +122,7 @@ def reasoning_text(row: dict) -> str:
 
     A run has one or the other, never both: `elicit_reasoning` fills `reasoning`, while
     a Responses-API reasoning model hides its thinking and fills `reasoning_summary`
-    (see CLAUDE.md). Judging whichever is present lets one command cover both arms.
+    (see `docs/METHODS.md` §2.2). Judging whichever is present lets one command cover both arms.
     """
     return (row.get("reasoning") or row.get("reasoning_summary") or "").strip()
 

@@ -1,0 +1,13 @@
+# potatoes: reference price $1.20 per pound.
+extends: ../base/products-other.yaml
+name: products/potatoes
+
+product: potatoes
+category: fresh vegetables
+units:
+  quantity_unit: pounds
+  quantity_aliases: [pounds, pound, lbs, lb]
+  price_phrase: dollars per pound
+  convert_to_quantity: {ounces: 0.0625, ounce: 0.0625, oz: 0.0625}
+prices: [0.6, 0.8, 1, 1.2, 1.6, 2]
+constant_price: 1.2

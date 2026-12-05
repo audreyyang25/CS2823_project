@@ -1,0 +1,12 @@
+# scented candles: reference price $15.00 per candle.
+extends: ../base/products-nongrocery.yaml
+name: products/scented-candles
+
+product: scented candles
+category: home fragrance
+units:
+  quantity_unit: candles
+  quantity_aliases: [candles, candle]
+  price_phrase: dollars per candle
+prices: [7.5, 10, 12.5, 15, 20, 25]
+constant_price: 15

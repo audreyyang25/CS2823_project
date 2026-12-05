@@ -1,0 +1,13 @@
+# gasoline: reference price $3.30 per gallon.
+extends: ../base/products-nongrocery.yaml
+name: products/gasoline
+
+product: gasoline
+category: fuel
+units:
+  quantity_unit: gallons
+  quantity_aliases: [gallons, gallon, gal]
+  price_phrase: dollars per gallon
+  convert_to_quantity: {liters: 0.2642, liter: 0.2642}
+prices: [1.65, 2.2, 2.75, 3.3, 4.4, 5.5]
+constant_price: 3.3

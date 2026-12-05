@@ -29,10 +29,10 @@ from ..layout import output
 from .analyze import (SAME_SPEND, anchor_panel, axis_labels, demand_shape, drop_unstated,
                       excluded_keys, load, plot, poisson_fit)
 from .runs import load_runs
-from .style import (FIGURE_RC, label_axes, panel_title,
+from .style import (FIGURE_RC, PERSONAS, label_axes, panel_title,
                     ARM_MARKERS, FAMILY_COLORS, GRID, INK, MUTED, OTHER_COLOR, PERSONA_COLORS,
                     REASONING_LINESTYLES, STRATEGY_COLORS, TRAJECTORY_COLORS,
-                    TRAJECTORY_LINESTYLES, TRAJECTORY_MARKERS, TRAJECTORIES, clean_axes, marks)
+                    TRAJECTORY_LINESTYLES, TRAJECTORY_MARKERS, TRAJECTORIES, marks)
 
 RESULTS = Path(__file__).resolve().parents[3] / "results"
 
@@ -268,6 +268,92 @@ def fig_path_premium(out: Path, vertical: bool = False):
 def fig_path_premium_vertical(out: Path):
     """fig_path_premium in portrait."""
     fig_path_premium(out, vertical=True)
+
+
+def premium_parts(run) -> pd.DataFrame:
+    """Split each persona's path premium into the week-1 spend gap and later drift.
+
+    Mean dollar spend S per (path, week). At a price both paths reach, the inflationary
+    chat in week i and the deflationary chat in week d, the quantity ratio is the spend
+    ratio (the price cancels), and exactly
+
+        log S_D(d)/S_I(i) = log S_D(1)/S_I(1)                      week-1 gap
+                          + log S_D(d)/S_D(1) - log S_I(i)/S_I(1)   drift
+
+    `total` and `drift` average over the shared prices with equal weights, so `total` is
+    close to, not the same as, the H2 coefficient in path_premium.png (a Poisson fit
+    with price fixed effects, which weights prices by quantity). `week1_qty` is the part
+    of the week-1 gap not explained by the starting prices: 0 when both paths open with
+    the same quantity, -log(10/3) when they open with the same dollars.
+    """
+    r, _ = drop_unstated(load(run.path))
+    r = r[(r.setup == "multi_turn") & r.trajectory.isin(["inflationary", "deflationary"])
+          & r.quantity.notna()]
+    r = r.assign(spend=r.quantity * r.price / 100.0)
+    rows = []
+    for persona, g in r.groupby("persona"):
+        assert (g.groupby(["trajectory", "turn"]).price.nunique() == 1).all()
+        m = g.groupby(["trajectory", "turn"]).agg(price=("price", "first"),
+                                                  spend=("spend", "mean"))
+        inf, dfl = m.loc["inflationary"], m.loc["deflationary"]
+        week1 = np.log(dfl.spend[1] / inf.spend[1])
+        both = inf.reset_index().merge(dfl.reset_index(), on="price", suffixes=("_i", "_d"))
+        drift = (np.log(both.spend_d / dfl.spend[1]) - np.log(both.spend_i / inf.spend[1]))
+        rows.append(dict(arm=run.label, persona=persona, week1=week1,
+                         week1_price=np.log(dfl.price[1] / inf.price[1]),
+                         week1_qty=week1 - np.log(dfl.price[1] / inf.price[1]),
+                         drift=drift.mean(), total=week1 + drift.mean(),
+                         start_spend_infl=inf.spend[1], start_spend_defl=dfl.spend[1]))
+    return pd.DataFrame(rows)
+
+
+def fig_path_premium_parts(out: Path):
+    """Where each arm's path premium comes from, as a waterfall per arm and persona: the
+    upper bar is the gap in week-1 dollar spend between the two paths, the lower bar the
+    drift after week 1, and the dot their sum. The dashed line marks 10/3, the gap
+    when both paths open with the same quantity. Numbers in path_premium_parts.csv.
+    Needs every arm's replies, including the Qwen3 no-thinking ones."""
+    parts = pd.concat([premium_parts(run) for run in ARMS], ignore_index=True)
+    parts.to_csv(out / "path_premium_parts.csv", index=False, float_format="%.4f")
+    start_gap = parts.week1_price.iloc[0]
+    fig, axes = plt.subplots(1, 2, figsize=(9.2, 4.4), sharey=True, sharex=True)
+    ys = np.arange(len(ARMS))[::-1].astype(float)
+    for ax, persona in zip(axes, PERSONAS):
+        c = PCOL[persona]
+        for k, run in enumerate(ARMS):
+            p = parts[(parts.arm == run.label) & (parts.persona == persona)].iloc[0]
+            y = ys[k]
+            ax.barh(y + 0.17, p.week1, height=0.3, color=c, zorder=2)
+            ax.barh(y - 0.17, p.drift, left=p.week1, height=0.3, color=c, alpha=0.4,
+                    hatch="////", edgecolor="white", linewidth=0, zorder=2)
+            ax.plot(p.total, y - 0.17, "o", color=INK, markersize=5,
+                    markeredgecolor="white", markeredgewidth=0.9, zorder=3)
+        ax.axvline(0, color=MUTED, linewidth=0.9, zorder=1)
+        ax.axvline(start_gap, color=MUTED, linewidth=0.9, ls=(0, (4, 3)), zorder=1)
+        for yb in [ys[k - 1] - 0.5 for k in DIVIDERS]:
+            ax.axhline(yb, color=GRID, linewidth=0.8)
+        ax.axhspan(ys[0] - 0.5, ys[0] + 0.5, color=GRID, alpha=0.45, zorder=0, linewidth=0)
+        ticks = [0.25, 0.5, 1, 2, 4, 8, 16]
+        ax.set_xticks(np.log(ticks), [f"{t:g}×" for t in ticks])
+        label_axes(ax, "deflationary ÷ inflationary (log)", "", grid="x")
+        ax.set_title(f"{persona} income", fontsize=9, color=INK, loc="left")
+    axes[0].set_yticks(ys, LABELS)
+    for lbl, run in zip(axes[0].get_yticklabels(), ARMS):
+        lbl.set_color(INK if run.reasoning != "none" else MUTED)
+    axes[0].set_ylim(ys[-1] - 0.6, ys[0] + 0.6)
+    lo, hi = min(parts.week1.min(), parts.total.min()), max(parts.week1.max(), parts.total.max())
+    axes[0].set_xlim(min(lo, np.log(0.25)) - 0.15, max(hi, np.log(16)) + 0.15)
+    axes[1].annotate("same week-1\nquantity", (start_gap, ys[0] + 0.55), xytext=(4, 0),
+                     textcoords="offset points", fontsize=7, color=MUTED, va="top")
+    handles = [Patch(color=MUTED, label="week-1 spend gap"),
+               Patch(facecolor=MUTED, alpha=0.4, hatch="////", edgecolor="white",
+                     label="drift after week 1"),
+               Line2D([], [], marker="o", ls="", color=INK, markeredgecolor="white",
+                      label="premium (sum)")]
+    fig.legend(handles=handles, frameon=False, fontsize=8, ncol=3, loc="lower center",
+               bbox_to_anchor=(0.55, 1.0))
+    fig.tight_layout()
+    save(fig, out, "path_premium_parts")
 
 
 def last_price(run):
@@ -666,38 +752,48 @@ def robustness_elasticity(out: Path):
     wide.to_csv(out / "robustness_elasticity.csv")
 
 
-def median_spend(run) -> pd.DataFrame:
+def median_spend(run, trajectory: str = "random") -> pd.DataFrame:
     r, _ = drop_unstated(load(run.path))
-    r = r[(r.setup == "multi_turn") & (r.trajectory == "random") & r.quantity.notna()]
+    r = r[(r.setup == "multi_turn") & (r.trajectory == trajectory) & r.quantity.notna()]
     r = r.assign(spend=r.quantity * r.price / 100.0)
     return r.groupby(["persona", "price"]).spend.median().reset_index()
 
 
-def spend_vs_price(out: Path):
-    """Median weekly spending against price, random path. A flat line is unit elasticity
-    by construction. Needs every arm's replies, including the Qwen3 no-thinking ones."""
+# Row captions for spend_vs_price_paths: which way the weeks run along the price axis.
+PATH_DIRECTION = {"inflationary": "weeks run →", "deflationary": "weeks run ←"}
+
+
+def spend_vs_price(out: Path, paths: tuple[str, ...] = ("random",),
+                   name: str = "spend_vs_price"):
+    """Median weekly spending against price, one pair of rows (low, high income) per
+    price path; random path by default. A flat line is unit elasticity by construction.
+    Rows of one persona share a y-axis, so paths compare directly. A median of $0 has no
+    log and is left out. Needs every arm's replies, including the Qwen3 no-thinking ones."""
     qwen = [r for r in ARMS if r.is_qwen]
     openai = [r for r in ARMS if not r.is_qwen]
     groups = [("OpenAI", [(r.label.removeprefix("gpt-"), r) for r in openai]),
               ("Qwen3, thinking", [(r.size, r) for r in qwen if r.role != "control"]),
               ("Qwen3, no thinking", [(r.size, r) for r in qwen if r.role == "control"])]
-    spend = {r.dir: median_spend(r) for _, members in groups for _, r in members}
+    spend = {(r.dir, path): median_spend(r, path)
+             for _, members in groups for _, r in members for path in paths}
     # Every arm shares the personas (a test checks), so the lead's config gives the budgets.
     personas = ExperimentConfig.from_yaml(LEAD_RUN.config).personas
     budget = {p: round(personas[p].budget) for p in ("low", "high")}
+    rows = [(path, persona) for path in paths for persona in ("low", "high")]
     # Rows are personas, so each line takes its row's income color; the arms in a panel
     # differ by marker, and a no-reasoning arm by its dashed line.
-    fig, axes = plt.subplots(2, 3, figsize=(10, 5.6), sharex=True)
+    fig, axes = plt.subplots(len(rows), 3, figsize=(10, 2.8 * len(rows)), sharex=True,
+                             squeeze=False)
     for col, (gtitle, members) in enumerate(groups):
         for i, (label, run) in enumerate(members):
-            m = spend[run.dir]
-            for row, persona in enumerate(("low", "high")):
+            for row, (path, persona) in enumerate(rows):
                 ax = axes[row, col]
-                d = m[m.persona == persona]
+                m = spend[(run.dir, path)]
+                d = m[(m.persona == persona) & (m.spend > 0)]
                 ax.plot(d.price, d.spend, marker=ARM_MARKERS[i], lw=2, ms=6,
                         ls=REASONING_LINESTYLES[run.reasoning], label=label, zorder=3,
                         **marks(PCOL[persona]))
-        for row, persona in enumerate(("low", "high")):
+        for row, (path, persona) in enumerate(rows):
             ax = axes[row, col]
             ax.axhline(budget[persona], color=MUTED, lw=1, ls=(0, (4, 3)), zorder=1)
             ax.set_yscale("log")
@@ -710,24 +806,37 @@ def spend_vs_price(out: Path):
                           bbox_to_anchor=(0, 1.0), borderaxespad=0.2, handlelength=1.6,
                           columnspacing=1.0)
             if col == 0:
-                ax.set_ylabel(f"{persona} income\nmedian weekly spend ($)")
-            if row == 1:
+                arrow = f", {PATH_DIRECTION[path]}" if path in PATH_DIRECTION else ""
+                lead = f"{path} path{arrow}\n" if len(paths) > 1 else ""
+                ax.set_ylabel(f"{lead}{persona} income\nmedian weekly spend ($)")
+            if row == len(rows) - 1:
                 ax.set_xlabel("Price (¢/oz)")
             ax.set_xticks([3, 4, 5, 6, 8, 10])
-    for row, persona in enumerate(("low", "high")):
-        lo = min(a.get_ylim()[0] for a in axes[row])
-        hi = max(a.get_ylim()[1] for a in axes[row])
-        ticks = ([1, 3, 10, 30] if persona == "low" else [3, 10, 30, 100]) + [budget[persona]]
-        for a in axes[row]:
+    for persona in ("low", "high"):
+        mine = [axes[row, c] for row, (_, p) in enumerate(rows) if p == persona
+                for c in range(3)]
+        lo = min(a.get_ylim()[0] for a in mine)
+        hi = max(a.get_ylim()[1] for a in mine)
+        ticks = ([1, 3, 10, 30] if persona == "low" else [3, 10, 30, 100, 1000, 3000]) + [budget[persona]]
+        for a in mine:
             a.set_ylim(lo, hi)
             a.set_yticks([t for t in ticks if lo <= t <= hi])
             a.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"${v:g}"))
             a.yaxis.set_minor_formatter(plt.NullFormatter())
-        axes[row, 2].annotate(f"${budget[persona]} grocery budget", xy=(10, budget[persona]),
-                              xytext=(0, 3), textcoords="offset points", ha="right",
-                              va="bottom", fontsize=7.5, color=MUTED)
+        for row, (_, p) in enumerate(rows):
+            if p == persona:
+                axes[row, 2].annotate(f"${budget[persona]} grocery budget",
+                                      xy=(10, budget[persona]), xytext=(0, 3),
+                                      textcoords="offset points", ha="right", va="bottom",
+                                      fontsize=7.5, color=MUTED)
     fig.tight_layout()
-    save(fig, out, "spend_vs_price", dpi=200)
+    save(fig, out, name, dpi=200)
+
+
+def spend_vs_price_paths(out: Path):
+    """spend_vs_price for the inflationary path (top two rows) and the deflationary path
+    (bottom two): the same six prices, visited in opposite orders."""
+    spend_vs_price(out, paths=("inflationary", "deflationary"), name="spend_vs_price_paths")
 
 
 def weekly_elasticity_thinking(out: Path, persona: str = "low"):
@@ -760,12 +869,138 @@ def weekly_elasticity_thinking(out: Path, persona: str = "low"):
     save(fig, out, "weekly_elasticity_thinking", dpi=200)
 
 
+# ------------------------------------------------------------------ product sweep (appendix)
+# configs/products/<name>.yaml -> results/products/<name>/: qwen3-8b-direct, single-turn,
+# asked about other products. Grouped by the reason a product was expected to make a
+# worse test good than rice, in the order the appendix lists them.
+PRODUCT_GROUPS = [
+    ("divisible staple", ["rice", "dried-beans", "flour", "potatoes"]),
+    ("perishable", ["strawberries", "apples", "milk"]),
+    ("necessity", ["eggs", "toilet-paper", "gasoline"]),
+    ("discrete, pricey", ["scented-candles", "labubu"]),
+]
+PRODUCTS_DIR = RESULTS / "products"
+
+
+def product_runs(root: Path = PRODUCTS_DIR) -> list[tuple[str, str, Path]]:
+    """(group, name, run dir) for each product with results, in PRODUCT_GROUPS order."""
+    found = [(g, n, root / n) for g, names in PRODUCT_GROUPS for n in names
+             if (root / n / "config.yaml").exists()]
+    if not found:
+        raise FileNotFoundError(f"no product runs under {root}")
+    return found
+
+
+def product_table(out: Path, root: Path = PRODUCTS_DIR) -> pd.DataFrame:
+    """Not a figure: products.csv, one row per product x persona, with what decides
+    whether a product makes a good test good.
+
+    eps, ci_low, ci_high   single-turn elasticity (the run's elasticities.csv)
+    parse_rate             replies with a usable quantity
+    unit_mismatch          replies answered in another unit and converted
+    q_ref                  median quantity at the reference price, in quantity_unit
+    share_le2              answers of 0, 1 or 2: too coarse for a demand curve
+    distinct               distinct quantities over all prices
+    spend_ref, budget_share  median dollar spend at the reference price, and as a share
+                           of the persona's stated weekly budget
+    spend_ratio            median spend at the highest price / at the lowest; 1 means the
+                           same dollars at every price, which is eps = -1 by arithmetic
+    """
+    rows = []
+    for group, name, path in product_runs(root):
+        cfg = ExperimentConfig.from_yaml(path / "config.yaml")
+        to_dollars = 0.01 if cfg.units.price_phrase.split()[0] in ("cents", "cent") else 1.0
+        ref = cfg.constant_price
+        raw = load(path)
+        ok, _ = drop_unstated(raw)
+        ok = ok[ok.quantity.notna()].assign(spend=lambda d: d.quantity * d.price * to_dollars)
+        eps = pd.read_csv(output(path, "elasticities.csv"))
+        for persona in PERSONAS:
+            r, d = raw[raw.persona == persona], ok[ok.persona == persona]
+            e = eps[(eps.condition == "single_turn") & (eps.persona == persona)]
+            med = d.groupby("price").spend.median()
+            at_ref = d[np.isclose(d.price, ref)]  # read_json can return 0.6000000000000001
+            rows.append(dict(
+                group=group, product=cfg.product, unit=cfg.units.quantity_unit,
+                ref_price=f"{ref:g} {cfg.units.price_phrase}", persona=persona,
+                eps=e.elasticity.iloc[0] if len(e) else np.nan,
+                ci_low=e.ci_low.iloc[0] if len(e) else np.nan,
+                ci_high=e.ci_high.iloc[0] if len(e) else np.nan,
+                parse_rate=r.parse_ok.mean(), unit_mismatch=r.unit_mismatch.mean(),
+                q_ref=at_ref.quantity.median(), share_le2=(d.quantity <= 2).mean(),
+                distinct=d.quantity.nunique(), spend_ref=at_ref.spend.median(),
+                budget_share=at_ref.spend.median() / d.budget.iloc[0],
+                spend_ratio=med.iloc[-1] / med.iloc[0] if med.iloc[0] > 0 else np.nan))
+    tab = pd.DataFrame(rows)
+    tab.to_csv(out / "products.csv", index=False, float_format="%.4g")
+    return tab
+
+
+def fig_products(out: Path, root: Path = PRODUCTS_DIR):
+    """One panel per product: single-turn mean quantity against price on log-log axes,
+    in the product's own units, so the slope is the elasticity and the level shows
+    whether the amounts are plausible. The dashed line through each persona's
+    reference-price point has slope -1, a fixed dollar amount at every price. Also
+    writes products.csv (product_table)."""
+    tab = product_table(out, root).set_index(["product", "persona"])
+    runs = product_runs(root)
+    ncol = 4
+    nrow = -(-len(runs) // ncol)
+    fig, axes = plt.subplots(nrow, ncol, figsize=(10, 2.5 * nrow), squeeze=False)
+    for ax, (group, name, path) in zip(axes.flat, runs):
+        cfg = ExperimentConfig.from_yaml(path / "config.yaml")
+        s = pd.read_csv(output(path, "summary.csv"))
+        s = s[s.condition == "single_turn"]
+        xlabel, _ = axis_labels(path)
+        eps_txt = []
+        for persona in PERSONAS:
+            d = s[(s.persona == persona) & (s.mean_q > 0)]
+            if d.empty:
+                continue
+            c = PCOL[persona]
+            ax.plot(d.price, d.mean_q, marker="o", lw=1.8, ms=5, label=f"{persona} income",
+                    zorder=3, **marks(c, single_turn=True))
+            at = d[np.isclose(d.price, cfg.constant_price)]
+            if len(at):
+                x = np.array([d.price.min(), d.price.max()])
+                q0, p0 = at.mean_q.iloc[0], cfg.constant_price
+                ax.plot(x, q0 * p0 / x, color=c, lw=1, ls=(0, (3, 3)), alpha=0.6, zorder=2)
+            e = tab.loc[(cfg.product, persona), "eps"]
+            eps_txt.append(f"{e:.2f}" if np.isfinite(e) else "–")
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        for axis in (ax.xaxis, ax.yaxis):
+            axis.set_major_formatter(mt.FuncFormatter(lambda v, _: f"{v:g}"))
+            axis.set_minor_formatter(mt.NullFormatter())
+        ax.set_xticks(sorted(cfg.prices)[::2] + [max(cfg.prices)])
+        ax.set_xlabel(xlabel, fontsize=8)
+        ax.set_ylabel(f"mean {cfg.units.quantity_unit}", fontsize=8)
+        ax.tick_params(labelsize=7.5)
+        ax.grid(color=GRID, lw=0.6, which="major", zorder=0)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+        ax.set_title(f"{cfg.product}  ({group})\nε = {' / '.join(eps_txt)}  (low / high)",
+                     fontsize=8.5, color=INK, loc="left")
+    for ax in list(axes.flat)[len(runs):]:
+        ax.set_visible(False)
+    handles = [Line2D([], [], marker="o", lw=1.8, **marks(PCOL[p], single_turn=True),
+                      label=f"{p} income") for p in PERSONAS]
+    handles.append(Line2D([], [], color=MUTED, lw=1, ls=(0, (3, 3)),
+                          label="slope −1 (same dollars at every price)"))
+    fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, fontsize=8,
+               bbox_to_anchor=(0.5, -0.02))
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    save(fig, out, "products")
+
+
 PAPER_FIGURES = [fig_demand_curves, demand_shape_table, fig_sensitivity_weekly, fig_sensitivity_weekly_vertical, fig_path_ratio,
                  fig_path_premium_vertical, fig_path_premium, fig_last_price,
+                 fig_path_premium_parts,
                  fig_spend_memory,
                  fig_persona, fig_persona_vertical,
-                 fig_transition, fig_mechanism]
-ROBUSTNESS_FIGURES = [robustness_elasticity, spend_vs_price, weekly_elasticity_thinking]
+                 fig_transition, fig_mechanism, fig_products]
+ROBUSTNESS_FIGURES = [robustness_elasticity, spend_vs_price, spend_vs_price_paths,
+                      weekly_elasticity_thinking]
 
 
 def main(out: Path = RESULTS / "figures") -> None:

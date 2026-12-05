@@ -99,7 +99,7 @@ def build_sessions(cfg: ExperimentConfig) -> list[Session]:
     for s in sessions:
         s.messages.append(
             {"role": "system",
-             "content": system_prompt(persona_text(cfg.personas[s.persona]), cfg.product,
+             "content": system_prompt(persona_text(cfg.personas[s.persona], cfg.budget_scope), cfg.product,
                                       cfg.units, cfg.elicit_reasoning)}
         )
     return sessions

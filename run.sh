@@ -17,7 +17,13 @@ cd "$(dirname "$0")"
 #   ACTIVE_CONFIGS="configs/qwen3-4b-think.yaml"
 #   ACTIVE_CONFIGS="configs/qwen3-8b-think.yaml"
 #   ACTIVE_CONFIGS="configs/qwen3-14b-think.yaml"
-ACTIVE_CONFIGS="configs/qwen3-4b-direct.yaml configs/qwen3-8b-direct.yaml configs/qwen3-14b-direct.yaml"
+#   ACTIVE_CONFIGS="configs/qwen3-4b-direct.yaml configs/qwen3-8b-direct.yaml configs/qwen3-14b-direct.yaml"
+#
+# The product sweep (paper appendix): Qwen3-8B, thinking off, single-turn, one config
+# per product, all in one job (the weights download once; see below). Smoke first:
+#   ACTIVE_CONFIGS="configs/smoke/products/labubu.yaml configs/smoke/products/gasoline.yaml configs/smoke/products/eggs.yaml"
+#   ACTIVE_CONFIGS="$(ls configs/products/*.yaml)"
+ACTIVE_CONFIGS="configs/smoke/products/labubu.yaml configs/smoke/products/gasoline.yaml configs/smoke/products/eggs.yaml"
 
 CONFIGS="${CONFIGS:-$ACTIVE_CONFIGS}"
 OUT_ROOT="${C3_ARTIFACTS_DIR:-results}"
@@ -53,11 +59,20 @@ nvidia-smi || true
 # the job makes only the missing calls. Raise n_trials to extend a finished run.
 HF_CACHE="${HF_HOME:-$HOME/.cache/huggingface}"
 
+# The model a config loads, so weights are freed only when the next config needs a
+# different one (the product sweep runs a dozen configs on one model).
+model_of() {
+  "$PY" -c 'import sys; from demand_sim.experiment.config import ExperimentConfig as C
+print(C.from_yaml(sys.argv[1]).model.name)' "$1"
+}
+
 # Configs run in order and one failure does not stop the rest, so an out-of-memory
 # 14B still leaves complete smaller runs. run.py exits 1 if any call is still
 # missing; rows are flushed as they arrive, so partial results survive either way.
 incomplete=""
-for config in $CONFIGS; do
+config_list=($CONFIGS)  # split on spaces and newlines alike
+for i in "${!config_list[@]}"; do
+  config="${config_list[$i]}"
   name="${config#configs/}"
   name="${name%.yaml}"
   OUT="$OUT_ROOT/$name"
@@ -73,8 +88,10 @@ for config in $CONFIGS; do
     incomplete="$incomplete $name"
   fi
   # Legacy storage caches nothing between jobs, so free each model's weights before
-  # the next, larger one. Only on C3: locally this would delete a useful HF cache.
-  if [[ -n "${C3_ARTIFACTS_DIR:-}" ]]; then
+  # the next, larger one, but keep them when the next config loads the same model.
+  # Only on C3: locally this would delete a useful HF cache.
+  next="${config_list[$((i + 1))]:-}"
+  if [[ -n "${C3_ARTIFACTS_DIR:-}" && -n "$next" ]]       && [[ "$(model_of "$config")" != "$(model_of "$next")" ]]; then
     rm -rf "$HF_CACHE/hub" 2>/dev/null || true
   fi
 done

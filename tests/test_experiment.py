@@ -96,6 +96,10 @@ def test_persona_budget_is_derived_and_covers_all_groceries():
     # The budget must not read as available for the test product alone: a binding
     # single-good budget forces unit elasticity by arithmetic.
     assert "ALL of your household groceries" in text
+    # The product sweep's non-groceries swap only those words; the default is unchanged.
+    assert persona_text(weekly, None) == persona_text(weekly)
+    swapped = persona_text(weekly, "household spending")
+    assert swapped == persona_text(weekly).replace("household groceries", "household spending")
 
     # budget_fraction is per-persona, so Engel's law can be modelled.
     high = Persona("high income", annual_income=200000, budget_fraction=0.12,
@@ -505,3 +509,23 @@ def test_decimal_answers_keep_their_fraction_and_round_half_up():
     assert parse_quantity("ANSWER: 37.4") == 37
     assert parse_quantity("I'll buy 12.5 ounces") == 13  # Python's round() would give 12
     assert parse_quantity("ANSWER: 1,000") == 1000
+
+
+def test_null_in_an_override_drops_the_inherited_key():
+    from demand_sim.experiment.config import _merge
+
+    base = {"units": {"convert_to_quantity": {"pounds": 16.0, "liters": 0.26}}, "seed": 0}
+    out = _merge(base, {"units": {"convert_to_quantity": {"pounds": None}}})
+    assert out == {"units": {"convert_to_quantity": {"liters": 0.26}}, "seed": 0}
+
+
+def test_dollar_prices_parse_and_label():
+    """Product-sweep units: prices in dollars with decimals are never read as quantities."""
+    from demand_sim.experiment.config import ExperimentConfig
+
+    units = ExperimentConfig.from_yaml("configs/products/gasoline.yaml").units
+    assert parse_response("At 3.30 dollars per gallon I'd buy 10 gallons.", units).quantity == 10
+    assert parse_response("12", units).quantity == 12
+    assert parse_response("I'll buy 40 liters", units).quantity == 11  # 40 x 0.2642, flagged
+    assert parse_response("$3 a gallon, so 8", units).quantity == 8
+

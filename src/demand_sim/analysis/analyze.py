@@ -97,8 +97,9 @@ def axis_labels(run_dir: Path) -> tuple[str, str]:
 
     Units are abbreviated to match the cross-run figures, "price (¢/oz)" and
     "mean quantity (oz)": the abbreviation is the shortest quantity alias, and a price
-    phrase "cents per <alias>" becomes "¢/<abbreviation>". Only the labels change; the
-    config's wording is what the prompts use and is left alone.
+    phrase "cents per <alias>" becomes "¢/<abbreviation>" ("dollars per <alias>",
+    "$/<abbreviation>"). Only the labels change; the config's wording is what the
+    prompts use and is left alone.
     """
     import yaml
 
@@ -112,9 +113,9 @@ def axis_labels(run_dir: Path) -> tuple[str, str]:
     short = min(aliases, key=len)
     price = units.get("price_phrase", "price")
     words = price.split()
-    if len(words) == 3 and words[0] in ("cents", "cent") and words[1] == "per" \
-            and words[2] in aliases:
-        price = f"¢/{short}"
+    symbol = {"cents": "¢", "cent": "¢", "dollars": "$", "dollar": "$"}
+    if len(words) == 3 and words[0] in symbol and words[1] == "per" and words[2] in aliases:
+        price = f"{symbol[words[0]]}/{short}"
     return f"price ({price})", f"mean quantity ({short})"
 
 
@@ -239,9 +240,9 @@ def demand_shape(summary: pd.DataFrame, alpha: float = 0.05) -> pd.DataFrame:
 def hypothesis_tests(ok: pd.DataFrame) -> str:
     out = []
 
-    def section(title, res=None, terms=(), sentinel=object()):
+    def section(title, res=None, terms=()):
         out.append(f"\n== {title} ==")
-        if res is None and sentinel is not None:
+        if res is None:
             out.append("  (insufficient data for a cluster-robust fit)")
         if res is not None:
             table = pd.DataFrame({"coef": res.params, "se": res.bse, "p": res.pvalues})
@@ -431,7 +432,7 @@ def first_exposure(ok: pd.DataFrame) -> str:
     mt = ok[ok.setup == "multi_turn"]
     w1 = mt[mt.turn == mt.turn.min()] if len(mt) else mt
 
-    def fit_line(label, data, clustered=True):
+    def fit_line(label, data):
         if data.price.nunique() < MIN_PRICES or data.quantity.sum() == 0:
             return
         res = poisson_fit("quantity ~ np.log(price)", data)

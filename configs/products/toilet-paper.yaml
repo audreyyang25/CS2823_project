@@ -1,0 +1,12 @@
+# toilet paper: reference price $0.90 per roll.
+extends: ../base/products-other.yaml
+name: products/toilet-paper
+
+product: toilet paper
+category: household paper goods
+units:
+  quantity_unit: rolls
+  quantity_aliases: [rolls, roll]
+  price_phrase: dollars per roll
+prices: [0.45, 0.6, 0.75, 0.9, 1.2, 1.5]
+constant_price: 0.9

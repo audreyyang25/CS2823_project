@@ -1,0 +1,8 @@
+# Every product in the sweep except the rice control: prices in dollars, and rice's
+# pounds-to-ounces conversion dropped (null removes an inherited key), so each product
+# lists only its own conversions.
+extends: products.yaml
+
+units:
+  price_aliases: [dollars, dollar]
+  convert_to_quantity: {pounds: null, pound: null, lbs: null, lb: null}

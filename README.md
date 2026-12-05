@@ -20,6 +20,7 @@ reading the models' reasoning in `docs/findings/`.
 configs/                  one YAML per model arm; configs/<name>.yaml writes results/<name>/
   base/                   settings the arms share, inherited via `extends:`
   smoke/                  cheap shakeouts, run before a full arm
+  products/               the product sweep (appendix): why rice; writes results/products/
 src/demand_sim/
   experiment/             config, prompts, price paths, model backends, run the grid
   analysis/               analyze a run; every cross-run figure; the run list and plot style
@@ -28,10 +29,10 @@ scripts/                  reproduce.py: check the pipeline, rebuild every result
 results/
   runs.yaml               every run: model, role, C3 job (checked against configs by a test)
   <name>/                 one run: replies, analysis outputs, judge labels
+  products/<product>/     the product sweep, one run per product
   figures/                cross-run and paper figures (see figures/README.md)
 docs/                     METHODS.md and findings
 run.sh, judge.sh, .c3     C3 GPU job entry points and job config
-TODO.md                   open tasks
 c3env/                    the environment C3 builds for those jobs (vLLM)
 ```
 
@@ -118,6 +119,19 @@ its docs.
 If a job stops partway, copy its pulled folder to `c3_resume/<name>/` and deploy again; the
 job makes only the missing calls. Delete `c3_resume/` afterwards: a folder left there makes
 the next job of that config resume from it.
+
+### The product sweep (appendix)
+
+Qwen3-8B with thinking off, asked about 12 products instead of rice, single-turn
+(`configs/README.md`, "The product sweep"). It is one C3 job, about an hour. Run the
+smoke configs first. In `run.sh`, `ACTIVE_CONFIGS` selects them, and the full sweep is
+the commented line below it. Copy each pulled `<job-id>/artifacts/products/<product>/`
+to `results/products/<product>/`, then:
+
+```bash
+for d in results/products/*/; do python -m demand_sim.analysis.analyze "$d"; done
+python -m demand_sim.analysis.figures      # products.png and products.csv
+```
 
 ### The judge (LLM reading the reasoning)
 

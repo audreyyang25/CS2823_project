@@ -37,18 +37,19 @@ LATER_TURN_TEMPLATE = (
 )
 
 
-def persona_text(persona: Persona) -> str:
+def persona_text(persona: Persona, budget_scope: str | None = None) -> str:
     """Persona description plus its derived budget.
 
     The budget is stated as covering ALL household groceries on purpose. Saying it is
     available for the product under test would make the budget constraint binding on a
     single good, which forces unit elasticity by arithmetic and would measure the
-    prompt rather than the model.
+    prompt rather than the model. `budget_scope` replaces "household groceries" for a
+    product that is not a grocery (gasoline, say); None keeps the original wording.
     """
     return (
         f"{persona.description}. Your annual income is ${persona.annual_income:,.0f}, "
         f"giving you about ${persona.budget:,.0f} per {persona.budget_period} that must "
-        f"cover ALL of your household groceries, not just this one product"
+        f"cover ALL of your {budget_scope or 'household groceries'}, not just this one product"
     )
 
 

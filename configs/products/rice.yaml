@@ -1,0 +1,4 @@
+# Control: rice exactly as in the main runs, single-turn, so the other products
+# are compared with it under identical settings.
+extends: ../base/products.yaml
+name: products/rice

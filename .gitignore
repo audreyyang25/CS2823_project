@@ -19,6 +19,9 @@ job_*/
 # a test fails if either is ever committed.
 results/**/responses.jsonl
 results/**/transcripts.jsonl
+# The product sweep's replies are small (600 short replies per product), so they are kept.
+!results/products/**/responses.jsonl
+!results/products/**/transcripts.jsonl
 # Judge-label backups from before the judge's output cap was raised.
 results/**/*.bak*
 

@@ -50,7 +50,6 @@ def test_judge_verification_checks_the_arithmetic():
 
 def test_judge_limit_samples_across_conditions_and_resumes(tmp_path):
     from demand_sim.judging.judge import judge_run
-    from demand_sim.experiment.config import ModelConfig
 
     run(mock_config(elicit_reasoning=True), tmp_path)
     judge = ModelConfig(backend="mock", name="mock-judge")
@@ -75,7 +74,6 @@ def test_judge_limit_samples_across_conditions_and_resumes(tmp_path):
 def test_judge_skips_replies_with_no_reasoning(tmp_path):
     """Without a scratchpad there is no stated reason, so there is nothing to judge."""
     from demand_sim.judging.judge import judge_run, reasoning_text
-    from demand_sim.experiment.config import ModelConfig
 
     run(mock_config(), tmp_path)  # elicit_reasoning off -> no reasoning text
     rows = [json.loads(line) for line in (tmp_path / "responses.jsonl").open()]
@@ -88,7 +86,6 @@ def test_judge_skips_replies_with_no_reasoning(tmp_path):
 def test_judge_unwraps_a_reply_object(tmp_path):
     """Backends yield Reply, not str. The mock judge returns str, so this is the guard."""
     from demand_sim.experiment.backends import Backend, Reply
-    from demand_sim.experiment.config import ModelConfig
     from demand_sim.judging.judge import judge_run
     import demand_sim.judging.judge as judge_mod
 

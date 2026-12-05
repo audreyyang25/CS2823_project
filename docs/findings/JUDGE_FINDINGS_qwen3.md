@@ -1,16 +1,12 @@
 # Judge findings: the Qwen3 thinking arm
 
-> **Status, 2026-11-24.** Redone from the re-judge of 2026-11-24 (revised strategy list,
-> commit e389e77; `TODO.md`, item 1). Every number below is computed after the exclusion
-> rule (`docs/METHODS.md` §3), which leaves out 144 / 846 / 123 replies for 4B / 8B / 14B;
-> the judge reports now apply it themselves, so the earlier caveat that 8B shares were
-> understated no longer applies. Label changes: `round_number_direct` and
-> `round_number_converted` are now one `round_number`; `anchor_prior_quantity` is split into
-> `repeat_prior_quantity` and `repeat_prior_spend`; `budget_division` now means choosing a
+> **Scope.** Labels come from the judge's strategy list in `src/demand_sim/judging/judge.py`.
+> Every number below is computed after the exclusion rule (`docs/METHODS.md` §3), which
+> leaves out 144 / 846 / 123 replies for 4B / 8B / 14B. `budget_division` means choosing a
 > *new* dollar amount and dividing it by the price. Current numbers:
 > `results/qwen3-*-think/judge/judge_report.txt`.
 >
-> **2026-11-27: the exact spend count.** The judge's `repeat_prior_spend` undercounts held
+> **The exact spend count.** The judge's `repeat_prior_spend` undercounts held
 > spends in the GPT arms (`JUDGE_FINDINGS_gpt5mini.md` §3). Here the amount held is mostly the
 > persona's whole weekly budget ($69 / $462), re-derived each week from the prompt, so
 > `budget_division` is a fair label. But the judge-free count
@@ -78,8 +74,8 @@ is 0.15% / 0.06% / 0.38%, against 0.4% for gpt-5-mini.
 
 ## 2. Headline: the spend target is price-invariant, so ε = −1 is arithmetic
 
-This confirms, from the models' own reasoning, the mechanism that CLAUDE.md records as
-inferred rather than observed. Median self-invented dollar target, by price:
+This confirms, from the models' own reasoning, the mechanism that the quantity
+arithmetic alone could only infer. Median self-invented dollar target, by price:
 
 | arm | persona | 3¢ | 4¢ | 5¢ | 6¢ | 8¢ | 10¢ | as share of budget |
 |---|---|---|---|---|---|---|---|---|
@@ -112,7 +108,7 @@ This is the important nuance, and it reverses the impression the 4B numbers alon
 | 14B | **26.0%** (n=2225) | 42.2% (n=1862) |
 
 4B and 8B spend the **whole weekly grocery budget on rice alone** — the failure mode
-CLAUDE.md warns about under "The budget decides the elasticity", here in its purest
+of a budget that binds on rice alone (`docs/METHODS.md` §0), here in its purest
 observed form. 14B largely stops doing that and settles on ~10%, a defensible share.
 
 **But the elasticity artifact survives the fix.** 14B picks a plausible *level* and then
@@ -267,8 +263,8 @@ prompt arm, whose premise is that restoring discrete units changes behaviour.
 ## 6. What this changes
 
 1. The ε ≈ −1 result is now **observed, not inferred**, in the models' own words, at
-   three sizes, with 93.4–99.2% arithmetic agreement. CLAUDE.md's Status section can
-   drop the hedge that it was inferred from quantity arithmetic plus 4o-mini scratchpads.
+   three sizes, with 93.4–99.2% arithmetic agreement. It no longer rests only on
+   quantity arithmetic plus 4o-mini scratchpads.
 2. **Scaling is not the fix.** 14B repairs the implausible quantities and leaves the
    elasticity artifact untouched; when prices move, every size holds the dollar amount
    (84–100% of weeks, `spend_anchor.txt`), which is the same artifact again. The four-arm prompt experiment

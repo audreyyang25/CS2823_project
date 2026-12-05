@@ -1,0 +1,12 @@
+# Labubu blind boxes: reference price $30.00 per box.
+extends: ../base/products-nongrocery.yaml
+name: products/labubu
+
+product: Labubu blind boxes
+category: collectible toys
+units:
+  quantity_unit: blind boxes
+  quantity_aliases: [blind boxes, blind box, boxes, box, figures, figure]
+  price_phrase: dollars per box
+prices: [15, 20, 25, 30, 40, 50]
+constant_price: 30

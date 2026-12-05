@@ -102,9 +102,11 @@ def test_every_run_matches_its_manifest_config():
     configs = {p.stem for p in (root / "configs").glob("*.yaml")}
     assert saved_runs == listed == configs, (saved_runs, listed, configs)
     # Tracked files, at any depth: a committed run outside the manifest (an old smoke
-    # folder, say) is caught, while ignored local smoke runs are not.
+    # folder, say) is caught, while ignored local smoke runs are not. The product sweep
+    # has its own test below.
     tracked = subprocess.run(["git", "ls-files", "results/**/config.yaml"], cwd=root,
                              capture_output=True, text=True, check=True).stdout.split()
+    tracked = [p for p in tracked if not p.startswith("results/products/")]
     assert {Path(p).parent.as_posix() for p in tracked} == {f"results/{d}" for d in listed}, tracked
 
     for r in runs:
@@ -135,3 +137,52 @@ def test_runs_yaml_lists_arms_in_figure_order():
     for m in models:
         modes = [rank[r.reasoning] for r in runs if r.model == m]
         assert modes == sorted(modes), m
+
+
+# What a product config may change relative to the arm it extends: the product and its
+# wording, the price grid, the budget wording and amount for non-groceries, and the grid
+# size. Everything else (model, sampling, prompt templates) stays the main runs'.
+PRODUCT_KEYS = ("name", "product", "category", "units.", "prices", "constant_price",
+                "setups", "n_trials", "budget_scope", "personas.low.budget_fraction",
+                "personas.high.budget_fraction")
+
+
+def test_product_sweep_changes_only_the_product():
+    from pathlib import Path
+
+    from demand_sim.analysis.figures import PRODUCT_GROUPS
+
+    arm = _config("qwen3-8b-direct")
+    configs = {p.stem: p for p in Path("configs/products").glob("*.yaml")}
+    listed = [n for _, names in PRODUCT_GROUPS for n in names]
+    assert sorted(listed) == sorted(configs), (listed, sorted(configs))
+    for name, path in configs.items():
+        cfg = ExperimentConfig.from_yaml(path)
+        assert cfg.name == f"products/{name}"
+        stray = {k for k in _differing_keys(arm, cfg) if not k.startswith(PRODUCT_KEYS)}
+        assert not stray, (name, stray)
+        assert cfg.setups == ["single_turn"] and cfg.constant_price in cfg.prices, name
+        # Same relative grid as rice, so elasticities compare across products.
+        ratios = [round(p / cfg.constant_price, 3) for p in cfg.prices]
+        assert ratios == [round(p / 6, 3) for p in arm.prices], (name, ratios)
+        # The price's unit word must be a quantity alias, or the axis labels lose it.
+        assert cfg.units.price_phrase.split()[-1] in cfg.units.quantity_aliases, name
+    rice = ExperimentConfig.from_yaml(configs["rice"])
+    assert _differing_keys(arm, rice) <= {"name", "setups", "n_trials"}
+
+
+def test_product_runs_match_their_configs():
+    """Each committed results/products/<name>/ was made by configs/products/<name>.yaml."""
+    import subprocess
+    from pathlib import Path
+
+    import yaml
+
+    from demand_sim.experiment.run import config_differences
+
+    tracked = subprocess.run(["git", "ls-files", "results/products/*/config.yaml"],
+                             capture_output=True, text=True, check=True).stdout.split()
+    for p in map(Path, tracked):
+        saved = yaml.safe_load(p.read_text())
+        cfg = ExperimentConfig.from_yaml(Path("configs/products") / f"{p.parent.name}.yaml")
+        assert not config_differences(saved, dataclasses.asdict(cfg)), p

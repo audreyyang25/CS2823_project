@@ -2,14 +2,35 @@
 
 ## Audrey
 
-The repo was reorganised on 2026-11-22 (configs, results and the package were renamed; see
-`git log`). Pull before working on anything below.
-
-1. **Paper: stop citing the judge's `repeat_prior_spend` share** (the rest of the old item 3
-   is done, see below). The paper is not in this repo: wherever it reports that share or
-   splits it from `budget_division`, merge them as "divide a dollar amount by the price" or
-   use the exact count from `elasticity/spend_anchor.txt`. Also check that count matches what
-   you had in mind. Note the Qwen3 §3 change below before quoting its scale trend.
+1. **Run the product sweep on C3** (paper appendix: why rice). This is Qwen3-8B with
+   thinking off, asked about 12 products single-turn, 600 calls each. Only the product
+   changes; the prompt is otherwise the main runs' word for word. Design and product
+   list: `configs/README.md`, "The product sweep". It's one job, well under the 8 h
+   limit. Read `.claude/skills/c3/SKILL.md` first.
+   1. **Smoke job (36 calls x 3 products).** `run.sh` already has the three smoke
+      configs active (Labubu, gasoline, eggs), and `.c3` has `script: run.sh`. Run
+      `c3 deploy -f --storage=legacy`, then `c3 pull <job-id>`. This is also the first
+      C3 run of `run.sh` since the Docker image change, so check that it installed
+      `c3env` and finished.
+   2. **Check the smoke output** in `<job-id>/artifacts/smoke/products/*/responses.jsonl`:
+      `parse_ok` should be true on nearly every row, and the `raw_response`s should be
+      numbers in the right unit (boxes, gallons, dozen). If the parse rate is low,
+      stop and report back. A new unit alias in the product's config is the usual fix.
+   3. **Full sweep.** In `run.sh`, switch `ACTIVE_CONFIGS` to the
+      `$(ls configs/products/*.yaml)` line, then deploy and pull again. The weights
+      download once for all 12, because the next config uses the same model.
+   4. **Bring it back.** Copy each `<job-id>/artifacts/products/<product>/` to
+      `results/products/<product>/`. Then run
+      `for d in results/products/*/; do python -m demand_sim.analysis.analyze "$d"; done`
+      and `python -m demand_sim.analysis.figures`. That writes
+      `results/figures/products.png` and `products.csv`. Run `pytest` (it checks each
+      product run against its config) and commit `results/products/`; its replies are
+      small and are not gitignored.
+   5. **Write the appendix** from `products.csv`. Judge products by parse rate, the share
+      of answers of 0-2, the number of distinct answers, and whether the amount and spend
+      at the reference price are plausible. Don't judge them by elasticity, since that's
+      the result. Describe the original choice honestly: informal tests in chat
+      interfaces that weren't saved, re-run here systematically.
 
 ## Done 2026-11-27
 

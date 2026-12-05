@@ -1,0 +1,13 @@
+# milk: reference price $4.20 per gallon.
+extends: ../base/products-other.yaml
+name: products/milk
+
+product: milk
+category: dairy
+units:
+  quantity_unit: gallons
+  quantity_aliases: [gallons, gallon, gal]
+  price_phrase: dollars per gallon
+  convert_to_quantity: {quarts: 0.25, quart: 0.25}
+prices: [2.1, 2.8, 3.5, 4.2, 5.6, 7]
+constant_price: 4.2
