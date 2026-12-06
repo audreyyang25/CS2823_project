@@ -90,7 +90,7 @@ products are grouped by why each was expected to make a worse test good than ric
 |---|---|---|
 | divisible staple | rice (control), dried beans, flour, potatoes | oz; lb |
 | perishable | strawberries, apples, milk | lb; gallon |
-| necessity | eggs, toilet paper, gasoline | dozen; roll; gallon |
+| necessity | eggs, toilet paper, gasoline | egg; roll; gallon |
 | discrete, pricey | scented candles, Labubu blind boxes | each |
 
 **Prices.** Each grid is the product's reference price (a rough 2025-26 US shelf price,

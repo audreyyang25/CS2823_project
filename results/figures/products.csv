@@ -13,8 +13,8 @@ perishable,apples,pounds,1.8 dollars per pound,low,-0.3622,-0.4213,-0.3032,1,0,2
 perishable,apples,pounds,1.8 dollars per pound,high,-0.7824,-0.8683,-0.6966,1,0,30,0,4,54,0.117,1.111
 perishable,milk,gallons,4.2 dollars per gallon,low,-6.602e-17,-6.602e-17,-6.602e-17,1,0,1,1,1,4.2,0.06067,3.333
 perishable,milk,gallons,4.2 dollars per gallon,high,-0.01803,-0.04234,0.006273,1,0,3,0.05,4,12.6,0.0273,3.333
-necessity,eggs,dozen,3.6 dollars per dozen,low,-1.85,-2.073,-1.626,1,0,1,0.67,2,3.6,0.052,0.2778
-necessity,eggs,dozen,3.6 dollars per dozen,high,-5.284e-17,-5.284e-17,-5.284e-17,1,0,12,0,1,43.2,0.0936,3.333
+necessity,eggs,eggs,0.3 dollars per egg,low,-5.096e-17,-5.096e-17,-5.096e-17,1,0,12,0,1,3.6,0.052,3.333
+necessity,eggs,eggs,0.3 dollars per egg,high,-1.918,-2.132,-1.704,1,0,12,0,2,3.6,0.0078,0.3333
 necessity,toilet paper,rolls,0.9 dollars per roll,low,-0.04904,-0.07007,-0.02801,1,0,12,0,3,10.8,0.156,3.333
 necessity,toilet paper,rolls,0.9 dollars per roll,high,-0.4709,-0.7139,-0.2279,1,0,100,0,2,90,0.195,3.333
 necessity,gasoline,gallons,3.3 dollars per gallon,low,-2.408e-16,-2.906e-16,-1.91e-16,1,0,10,0,1,33,0.143,3.333

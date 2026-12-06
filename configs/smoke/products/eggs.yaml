@@ -1,4 +1,4 @@
-# Shakeout for the product sweep: checks on C3 that the model answers in dozen
+# Shakeout for the product sweep: checks on C3 that the model answers in eggs
 # and that replies parse, before the full sweep (36 calls).
 extends: ../../products/eggs.yaml
 name: smoke/products/eggs

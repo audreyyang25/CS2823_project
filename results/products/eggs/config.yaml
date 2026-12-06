@@ -2,20 +2,20 @@ name: products/eggs
 product: eggs
 category: dairy and eggs
 units:
-  quantity_unit: dozen
+  quantity_unit: eggs
   quantity_aliases:
-  - dozen
-  - dozens
-  - cartons
-  - carton
+  - eggs
+  - egg
   quantity_examples: 0, 8, 16
-  price_phrase: dollars per dozen
+  price_phrase: dollars per egg
   price_aliases:
   - dollars
   - dollar
   convert_to_quantity:
-    eggs: 0.08333
-    egg: 0.08333
+    dozen: 12
+    dozens: 12
+    cartons: 12
+    carton: 12
 personas:
   low:
     description: low income, must be careful with discretionary spending
@@ -28,13 +28,13 @@ personas:
     budget_fraction: 0.12
     budget_period: week
 prices:
-- 1.8
-- 2.4
-- 3
-- 3.6
-- 4.8
-- 6
-constant_price: 3.6
+- 0.15
+- 0.2
+- 0.25
+- 0.3
+- 0.4
+- 0.5
+constant_price: 0.3
 trajectories:
 - constant
 - inflationary

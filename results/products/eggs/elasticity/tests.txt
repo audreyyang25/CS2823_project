@@ -2,5 +2,5 @@
 
 == H3 persona elasticity difference [single_turn] ==
                                    coef     se      p
-np.log(price)                   -0.0000 0.0000 0.0018
-np.log(price):C(persona)[T.low] -1.8497 0.1141 0.0000
+np.log(price)                   -1.9184 0.1092 0.0000
+np.log(price):C(persona)[T.low]  1.9184 0.1092 0.0000
