@@ -529,3 +529,17 @@ def test_dollar_prices_parse_and_label():
     assert parse_response("I'll buy 40 liters", units).quantity == 11  # 40 x 0.2642, flagged
     assert parse_response("$3 a gallon, so 8", units).quantity == 8
 
+
+def test_bare_decimal_reply_parses():
+    """Products sold by the pound draw bare decimal replies ('1.5'); the sweep's
+    strawberries lost 378/600 replies before this rule. They round half up like any
+    other decimal answer, and a decimal inside prose is still not read as a quantity."""
+    from demand_sim.experiment.config import ExperimentConfig
+
+    units = ExperimentConfig.from_yaml("configs/products/strawberries.yaml").units
+    assert parse_response("1.5", units).quantity == 2
+    assert parse_response("3.5", units).quantity == 4
+    assert parse_response(" 2.25. ", units).quantity == 2
+    assert parse_response("0.5", units).quantity == 1
+    assert parse_response("At 4.50 dollars I would pass", units).quantity is None
+

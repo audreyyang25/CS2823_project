@@ -23,7 +23,7 @@ cd "$(dirname "$0")"
 # per product, all in one job (the weights download once; see below). Smoke first:
 #   ACTIVE_CONFIGS="configs/smoke/products/labubu.yaml configs/smoke/products/gasoline.yaml configs/smoke/products/eggs.yaml"
 #   ACTIVE_CONFIGS="$(ls configs/products/*.yaml)"
-ACTIVE_CONFIGS="configs/smoke/products/labubu.yaml configs/smoke/products/gasoline.yaml configs/smoke/products/eggs.yaml"
+ACTIVE_CONFIGS="$(ls configs/products/*.yaml)"
 
 CONFIGS="${CONFIGS:-$ACTIVE_CONFIGS}"
 OUT_ROOT="${C3_ARTIFACTS_DIR:-results}"

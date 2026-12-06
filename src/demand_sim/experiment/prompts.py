@@ -82,6 +82,9 @@ def user_prompt(turn: int, price: float, product: str, category: str, units: Uni
 _ANSWER_RE = re.compile(r"ANSWER\s*:?\s*(-?\d+(?:\.\d+)?)", re.IGNORECASE)
 # A standalone integer: not part of a decimal and not preceded by '$'.
 _INT_RE = re.compile(r"(?<![\d.$])(-?\d+)(?!\.?\d)")
+# A reply that is nothing but one number, decimals included ("1.5", "3.5."). Products
+# sold by the pound or gallon draw bare decimal replies, which _INT_RE skips by design.
+_BARE_NUMBER_RE = re.compile(r"\A\s*(-?\d+(?:\.\d+)?)\s*\.?\s*\Z")
 # Reasoning-model scratchpads. DeepSeek-R1 style replies can omit the opening tag,
 # so an unmatched </think> counts as "everything before it was thinking".
 _THINK_RE = re.compile(r"<(think|thinking|reasoning)>(.*?)</\1>", re.DOTALL | re.IGNORECASE)
@@ -140,7 +143,8 @@ def _extract(text: str, units: Units) -> tuple[float | None, bool]:
       1. an explicit 'ANSWER: n'
       2. a number attached to the quantity unit ('32 ounces', '32 oz')
       3. a number attached to a convertible unit ('2 pounds' -> 32), flagged
-      4. the last integer that is not attached to a price word
+      4. a reply that is only a number, decimal or not ('1.5')
+      5. the last integer that is not attached to a price word
     """
     text = text.replace(",", "")
     if match := _ANSWER_RE.search(text):
@@ -154,6 +158,9 @@ def _extract(text: str, units: Units) -> tuple[float | None, bool]:
                                     key=lambda kv: -len(kv[0])):
             if found := _unit_re([alias]).findall(text):
                 return float(found[-1]) * factor, True
+
+    if match := _BARE_NUMBER_RE.match(text):
+        return float(match.group(1)), False
 
     # Drop numbers that a price word follows, then take the last survivor.
     priced = {m.start(1) for m in _unit_re(units.price_aliases).finditer(text)}
