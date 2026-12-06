@@ -1,0 +1,20 @@
+Lead run (gpt-5-mini): 4976 judged replies kept by the analysis.
+consistent: the judge's label is among the patterns the numbers fit (analyze.behavior_strategy). agree: the rules give exactly one label and it is the judge's. Judge 'other' rows are left out of both.
+condition          n  consistent  one fits  agree|one  several   none
+single-turn     1039       67.3%     49.7%      44.0%    45.4%   4.9%
+random           946       82.3%     37.0%      64.9%    60.9%   2.1%
+inflationary     991       84.6%     30.4%      74.8%    66.3%   3.3%
+deflationary     970       76.3%     40.6%      56.3%    57.2%   2.2%
+constant         931       88.9%     15.7%      40.4%    82.7%   1.6%
+all             4877       79.6%     35.0%      56.2%    62.1%   2.9%
+
+Which patterns fit together (rules, all replies):
+fits
+budget_division+round_number                          2254
+round_number                                          1085
+budget_division+repeat_prior_quantity+round_number     742
+budget_division                                        665
+(none)                                                 145
+budget_division+repeat_prior_quantity                   46
+repeat_prior_quantity+round_number                      31
+repeat_prior_quantity                                    8

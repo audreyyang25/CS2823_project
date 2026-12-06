@@ -18,3 +18,17 @@ persona      sample     model  cv_deviance  log_p  log_q1  log_p1  log_q_lag  lo
 == Dollar spend this week vs week 1 and last week (within 2%) ==
   [high] n = 1500: same spend as week 1 9.9%, as last week 13.0%; same quantity as last week 18.3%; modal spend $40.00 (5.3%)
   [low] n = 1305: same spend as week 1 8.8%, as last week 11.7%; same quantity as last week 21.5%; modal spend $1.60 (6.3%)
+
+== Random path, by week: spend held within 2% of last week; raised >10% after a price fall ==
+                n  held  price_fell  raised_after_fall
+persona turn                                          
+high    2     100 0.240          51              0.255
+        3     100 0.140          54              0.278
+        4     100 0.140          51              0.353
+        5     100 0.110          50              0.200
+        6     100 0.090          56              0.304
+low     2     100 0.170          51              0.549
+        3     100 0.160          54              0.574
+        4     100 0.160          51              0.627
+        5     100 0.190          50              0.580
+        6     100 0.090          56              0.518

@@ -154,6 +154,9 @@ def test_analysis_recovers_the_mock_and_finds_nothing_it_lacks(tmp_path, monkeyp
             block = _section(tests, f"H1 single vs multi-turn{weeks} elasticity [{persona}]")
             coef, se = _coef(block, "[T.multi_turn]")
             assert abs(coef) < 3 * se, (persona, weeks, coef, se)
+        block = _section(tests, f"H1 single-turn vs random path only [{persona}]")
+        coef, se = _coef(block, "[T.multi_turn]")
+        assert abs(coef) < 3 * se, (persona, "random only", coef, se)
         block = _section(tests, f"H2 deflationary vs inflationary at identical prices [{persona}]")
         coef, _ = _coef(block, "[T.deflationary]")  # no path effect: premium ~1x
         assert 0.85 < np.exp(coef) < 1.15, (persona, np.exp(coef))
@@ -161,6 +164,11 @@ def test_analysis_recovers_the_mock_and_finds_nothing_it_lacks(tmp_path, monkeyp
         assert len(wins) == 6 and all(30 <= w <= 70 for w in wins), (persona, wins)
         coef, se = _coef(_section(tests, f"Constant-price drift over turns [{persona}]"), "turn")
         assert abs(coef) < 3 * se, (persona, coef, se)  # no drift over the weeks
+
+    summary = pd.read_csv(output(tmp_path, "summary.csv"))
+    assert {"median_q", "modal_q", "modal_share", "zero_share"} <= set(summary.columns)
+    assert summary.modal_share.between(0, 1).all() and summary.zero_share.between(0, 1).all()
+    assert "Random path, by week" in output(tmp_path, "spend_anchor.txt").read_text()
 
     first = output(tmp_path, "first_exposure.txt").read_text()
     for persona, eps in truth.items():
@@ -192,3 +200,29 @@ def test_demand_shape_flags_only_a_real_rise():
     assert not shape.loc[("multi_turn/random", "low")].rises
     mt_rise = shape.loc[("multi_turn/random", "high")]
     assert mt_rise.rises and not mt_rise.significant and pd.isna(mt_rise.p_rise)
+
+
+def test_path_premium_split_is_exact_and_finds_no_premium_in_the_mock(tmp_path):
+    """The mock has no memory, so its mean spend at a price is the same on both paths:
+    premium ~1x. Its week-1 gap is set by the starting prices alone, (10/3)^(1 + eps)
+    with eps = -2 (low) and -0.5 (high), and the drift must undo it. The gap and drift
+    must add up exactly, and each estimate must sit inside its bootstrap interval."""
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from demand_sim.analysis.figures import path_spend, premium_parts
+
+    run(mock_config(n_trials=60), tmp_path)
+    arm = SimpleNamespace(path=tmp_path, label="mock")
+    parts = premium_parts(arm).set_index("persona")
+    for persona, eps in {"low": -2.0, "high": -0.5}.items():
+        r = parts.loc[persona]
+        assert np.isclose(r.total, r.week1 + r.drift)
+        assert abs(r.total) < 0.15, (persona, np.exp(r.total))
+        assert abs(r.week1 - (1 + eps) * np.log(10 / 3)) < 0.25, (persona, np.exp(r.week1))
+        for name in ("week1", "drift", "total"):
+            assert r[f"{name}_lo"] <= r[name] <= r[f"{name}_hi"], (persona, name)
+        assert r.total_lo < 0 < r.total_hi, persona
+    spend = path_spend(arm)
+    assert len(spend) == 2 * 2 * 6 and (spend.n > 0).all()

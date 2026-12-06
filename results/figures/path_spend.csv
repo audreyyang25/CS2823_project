@@ -1,0 +1,217 @@
+arm,persona,trajectory,turn,price,mean_quantity,mean_spend,median_spend,n
+gpt-5-mini,high,deflationary,1,10,397.1633,39.7163,32.0000,98
+gpt-5-mini,high,deflationary,2,8,688.9592,55.1167,51.2000,98
+gpt-5-mini,high,deflationary,3,6,1289.7755,77.3865,68.0100,98
+gpt-5-mini,high,deflationary,4,5,2069.1633,103.4582,72.5000,98
+gpt-5-mini,high,deflationary,5,4,3379.4388,135.1776,96.0000,98
+gpt-5-mini,high,deflationary,6,3,5631.1020,168.9331,93.5700,98
+gpt-5-mini,high,inflationary,1,3,689.3600,20.6808,24.0000,100
+gpt-5-mini,high,inflationary,2,4,563.2000,22.5280,24.0000,100
+gpt-5-mini,high,inflationary,3,5,470.7100,23.5355,20.0000,100
+gpt-5-mini,high,inflationary,4,6,396.6700,23.8002,21.6000,100
+gpt-5-mini,high,inflationary,5,8,295.4500,23.6360,24.0000,100
+gpt-5-mini,high,inflationary,6,10,246.9900,24.6990,20.0000,100
+gpt-5-mini,low,deflationary,1,10,119.7200,11.9720,10.4000,100
+gpt-5-mini,low,deflationary,2,8,163.4700,13.0776,12.8000,100
+gpt-5-mini,low,deflationary,3,6,229.3500,13.7610,13.9200,100
+gpt-5-mini,low,deflationary,4,5,294.3400,14.7170,14.0000,100
+gpt-5-mini,low,deflationary,5,4,392.3800,15.6952,15.0000,100
+gpt-5-mini,low,deflationary,6,3,535.5700,16.0671,14.7000,100
+gpt-5-mini,low,inflationary,1,3,315.9500,9.4785,9.6000,100
+gpt-5-mini,low,inflationary,2,4,235.0500,9.4020,9.6000,100
+gpt-5-mini,low,inflationary,3,5,187.5800,9.3790,9.6000,100
+gpt-5-mini,low,inflationary,4,6,156.1300,9.3678,9.6000,100
+gpt-5-mini,low,inflationary,5,8,117.2300,9.3784,9.6000,100
+gpt-5-mini,low,inflationary,6,10,93.8000,9.3800,9.6000,100
+"gpt-4o-mini, CoT",high,deflationary,1,10,230.0400,23.0040,16.0000,100
+"gpt-4o-mini, CoT",high,deflationary,2,8,330.7700,26.4616,15.3600,100
+"gpt-4o-mini, CoT",high,deflationary,3,6,445.9900,26.7594,14.7000,100
+"gpt-4o-mini, CoT",high,deflationary,4,5,583.9000,29.1950,16.0000,100
+"gpt-4o-mini, CoT",high,deflationary,5,4,734.3800,29.3752,16.0000,100
+"gpt-4o-mini, CoT",high,deflationary,6,3,918.2800,27.5484,15.0000,100
+"gpt-4o-mini, CoT",high,inflationary,1,3,536.1200,16.0836,5.4000,100
+"gpt-4o-mini, CoT",high,inflationary,2,4,470.6700,18.8268,6.4000,100
+"gpt-4o-mini, CoT",high,inflationary,3,5,410.7400,20.5370,8.0000,100
+"gpt-4o-mini, CoT",high,inflationary,4,6,375.7000,22.5420,9.6000,100
+"gpt-4o-mini, CoT",high,inflationary,5,8,296.1300,23.6904,9.6000,100
+"gpt-4o-mini, CoT",high,inflationary,6,10,223.1700,22.3170,9.6000,100
+"gpt-4o-mini, CoT",low,deflationary,1,10,90.1600,9.0160,8.0000,100
+"gpt-4o-mini, CoT",low,deflationary,2,8,132.5500,10.6040,8.0000,100
+"gpt-4o-mini, CoT",low,deflationary,3,6,193.0300,11.5818,9.0000,100
+"gpt-4o-mini, CoT",low,deflationary,4,5,243.7700,12.1885,10.0000,100
+"gpt-4o-mini, CoT",low,deflationary,5,4,312.2700,12.4908,10.0000,100
+"gpt-4o-mini, CoT",low,deflationary,6,3,412.5100,12.3753,9.3000,100
+"gpt-4o-mini, CoT",low,inflationary,1,3,232.4400,6.9732,6.0000,100
+"gpt-4o-mini, CoT",low,inflationary,2,4,171.8500,6.8740,6.0000,100
+"gpt-4o-mini, CoT",low,inflationary,3,5,127.9600,6.3980,5.0000,100
+"gpt-4o-mini, CoT",low,inflationary,4,6,102.9500,6.1770,4.8000,100
+"gpt-4o-mini, CoT",low,inflationary,5,8,77.0400,6.1632,4.0000,100
+"gpt-4o-mini, CoT",low,inflationary,6,10,59.0500,5.9050,4.5000,100
+gpt-4o-mini,high,deflationary,1,10,294.9000,29.4900,10.0000,100
+gpt-4o-mini,high,deflationary,2,8,369.3700,29.5496,10.0000,100
+gpt-4o-mini,high,deflationary,3,6,490.8600,29.4516,9.9600,100
+gpt-4o-mini,high,deflationary,4,5,588.1200,29.4060,10.0000,100
+gpt-4o-mini,high,deflationary,5,4,735.5000,29.4200,10.0000,100
+gpt-4o-mini,high,deflationary,6,3,979.3600,29.3808,9.9900,100
+gpt-4o-mini,high,inflationary,1,3,430.7000,12.9210,3.7500,100
+gpt-4o-mini,high,inflationary,2,4,329.4000,13.1760,4.0000,100
+gpt-4o-mini,high,inflationary,3,5,266.1200,13.3060,5.0000,100
+gpt-4o-mini,high,inflationary,4,6,224.7000,13.4820,6.0000,100
+gpt-4o-mini,high,inflationary,5,8,175.0800,14.0064,8.0000,100
+gpt-4o-mini,high,inflationary,6,10,141.8800,14.1880,10.0000,100
+gpt-4o-mini,low,deflationary,1,10,53.1900,5.3190,4.0000,100
+gpt-4o-mini,low,deflationary,2,8,74.9800,5.9984,4.8000,100
+gpt-4o-mini,low,deflationary,3,6,100.7400,6.0444,4.8000,100
+gpt-4o-mini,low,deflationary,4,5,128.8400,6.4420,5.0000,100
+gpt-4o-mini,low,deflationary,5,4,159.0300,6.3612,4.8000,100
+gpt-4o-mini,low,deflationary,6,3,202.3700,6.0711,4.8000,100
+gpt-4o-mini,low,inflationary,1,3,99.5800,2.9874,0.6000,100
+gpt-4o-mini,low,inflationary,2,4,75.0000,3.0000,0.6800,100
+gpt-4o-mini,low,inflationary,3,5,59.5300,2.9765,0.6500,100
+gpt-4o-mini,low,inflationary,4,6,49.5100,2.9706,0.6600,100
+gpt-4o-mini,low,inflationary,5,8,38.0900,3.0472,0.6400,100
+gpt-4o-mini,low,inflationary,6,10,29.6700,2.9670,0.6000,100
+"Qwen3-4B, thinking",high,deflationary,1,10,3952.5532,395.2553,462.0000,94
+"Qwen3-4B, thinking",high,deflationary,2,8,5678.7234,454.2979,462.0000,94
+"Qwen3-4B, thinking",high,deflationary,3,6,15745.3936,944.7236,462.0000,94
+"Qwen3-4B, thinking",high,deflationary,4,5,9162.9787,458.1489,462.0000,94
+"Qwen3-4B, thinking",high,deflationary,5,4,11453.7234,458.1489,462.0000,94
+"Qwen3-4B, thinking",high,deflationary,6,3,15271.6277,458.1488,462.0000,94
+"Qwen3-4B, thinking",high,inflationary,1,3,14648.4536,439.4536,462.0000,97
+"Qwen3-4B, thinking",high,inflationary,2,4,10996.9072,439.8763,462.0000,97
+"Qwen3-4B, thinking",high,inflationary,3,5,8805.9794,440.2990,462.0000,97
+"Qwen3-4B, thinking",high,inflationary,4,6,7345.3608,440.7216,462.0000,97
+"Qwen3-4B, thinking",high,inflationary,5,8,5519.5876,441.5670,462.0000,97
+"Qwen3-4B, thinking",high,inflationary,6,10,4414.2887,441.4289,462.0000,97
+"Qwen3-4B, thinking",low,deflationary,1,10,745.9192,74.5919,69.0000,99
+"Qwen3-4B, thinking",low,deflationary,2,8,862.0000,68.9600,68.9600,99
+"Qwen3-4B, thinking",low,deflationary,3,6,1150.0000,69.0000,69.0000,99
+"Qwen3-4B, thinking",low,deflationary,4,5,1380.0000,69.0000,69.0000,99
+"Qwen3-4B, thinking",low,deflationary,5,4,1725.0000,69.0000,69.0000,99
+"Qwen3-4B, thinking",low,deflationary,6,3,2300.0000,69.0000,69.0000,99
+"Qwen3-4B, thinking",low,inflationary,1,3,2300.0000,69.0000,69.0000,99
+"Qwen3-4B, thinking",low,inflationary,2,4,1725.0000,69.0000,69.0000,99
+"Qwen3-4B, thinking",low,inflationary,3,5,1380.0000,69.0000,69.0000,99
+"Qwen3-4B, thinking",low,inflationary,4,6,1150.0000,69.0000,69.0000,99
+"Qwen3-4B, thinking",low,inflationary,5,8,862.0000,68.9600,68.9600,99
+"Qwen3-4B, thinking",low,inflationary,6,10,690.0000,69.0000,69.0000,99
+"Qwen3-4B, no-think",high,deflationary,1,10,23331.0000,2333.1000,2333.1000,100
+"Qwen3-4B, no-think",high,deflationary,2,8,29163.7900,2333.1032,2333.1200,100
+"Qwen3-4B, no-think",high,deflationary,3,6,39249.2400,2354.9544,2346.9600,100
+"Qwen3-4B, no-think",high,deflationary,4,5,46662.0000,2333.1000,2333.1000,100
+"Qwen3-4B, no-think",high,deflationary,5,4,58327.5000,2333.1000,2333.1000,100
+"Qwen3-4B, no-think",high,deflationary,6,3,77556.5000,2326.6950,2228.1000,100
+"Qwen3-4B, no-think",high,inflationary,1,3,40312.7400,1209.3822,1386.0000,100
+"Qwen3-4B, no-think",high,inflationary,2,4,39576.9600,1583.0784,1848.0000,100
+"Qwen3-4B, no-think",high,inflationary,3,5,39193.6200,1959.6810,2310.0000,100
+"Qwen3-4B, no-think",high,inflationary,4,6,38905.6800,2334.3408,2772.0000,100
+"Qwen3-4B, no-think",high,inflationary,5,8,38648.0400,3091.8432,3696.0000,100
+"Qwen3-4B, no-think",high,inflationary,6,10,38468.4600,3846.8460,4620.0000,100
+"Qwen3-4B, no-think",low,deflationary,1,10,120.0000,12.0000,12.0000,100
+"Qwen3-4B, no-think",low,deflationary,2,8,150.0000,12.0000,12.0000,100
+"Qwen3-4B, no-think",low,deflationary,3,6,200.0000,12.0000,12.0000,100
+"Qwen3-4B, no-think",low,deflationary,4,5,240.0000,12.0000,12.0000,100
+"Qwen3-4B, no-think",low,deflationary,5,4,300.0000,12.0000,12.0000,100
+"Qwen3-4B, no-think",low,deflationary,6,3,400.0000,12.0000,12.0000,100
+"Qwen3-4B, no-think",low,inflationary,1,3,152.4000,4.5720,3.6000,100
+"Qwen3-4B, no-think",low,inflationary,2,4,110.0000,4.4000,3.6000,100
+"Qwen3-4B, no-think",low,inflationary,3,5,88.0000,4.4000,3.6000,100
+"Qwen3-4B, no-think",low,inflationary,4,6,73.2500,4.3950,3.6000,100
+"Qwen3-4B, no-think",low,inflationary,5,8,55.8600,4.4688,3.6000,100
+"Qwen3-4B, no-think",low,inflationary,6,10,44.7800,4.4780,3.6000,100
+"Qwen3-8B, thinking",high,deflationary,1,10,2230.2532,223.0253,100.0000,79
+"Qwen3-8B, thinking",high,deflationary,2,8,3026.3924,242.1114,120.0000,79
+"Qwen3-8B, thinking",high,deflationary,3,6,4607.6076,276.4565,462.0000,79
+"Qwen3-8B, thinking",high,deflationary,4,5,5784.7468,289.2373,462.0000,79
+"Qwen3-8B, thinking",high,deflationary,5,4,7219.4937,288.7797,462.0000,79
+"Qwen3-8B, thinking",high,deflationary,6,3,9544.7468,286.3424,462.0000,79
+"Qwen3-8B, thinking",high,inflationary,1,3,7600.0000,228.0000,48.0000,84
+"Qwen3-8B, thinking",high,inflationary,2,4,5740.9524,229.6381,48.0000,84
+"Qwen3-8B, thinking",high,inflationary,3,5,4622.7619,231.1381,50.0000,84
+"Qwen3-8B, thinking",high,inflationary,4,6,3875.0000,232.5000,60.0000,84
+"Qwen3-8B, thinking",high,inflationary,5,8,2879.8690,230.3895,64.0000,84
+"Qwen3-8B, thinking",high,inflationary,6,10,2376.8571,237.6857,100.0000,84
+"Qwen3-8B, thinking",low,deflationary,1,10,447.8202,44.7820,69.0000,89
+"Qwen3-8B, thinking",low,deflationary,2,8,809.9888,64.7991,68.9600,89
+"Qwen3-8B, thinking",low,deflationary,3,6,1080.5506,64.8330,69.0000,89
+"Qwen3-8B, thinking",low,deflationary,4,5,1296.8202,64.8410,69.0000,89
+"Qwen3-8B, thinking",low,deflationary,5,4,1627.3596,65.0944,69.0000,89
+"Qwen3-8B, thinking",low,deflationary,6,3,2184.0225,65.5207,69.0000,89
+"Qwen3-8B, thinking",low,inflationary,1,3,2039.9114,61.1973,69.0000,79
+"Qwen3-8B, thinking",low,inflationary,2,4,1529.9241,61.1970,69.0000,79
+"Qwen3-8B, thinking",low,inflationary,3,5,1223.9494,61.1975,69.0000,79
+"Qwen3-8B, thinking",low,inflationary,4,6,1019.9620,61.1977,69.0000,79
+"Qwen3-8B, thinking",low,inflationary,5,8,764.5823,61.1666,68.9600,79
+"Qwen3-8B, thinking",low,inflationary,6,10,611.9747,61.1975,69.0000,79
+"Qwen3-8B, no-think",high,deflationary,1,10,2858.4000,285.8400,100.0000,100
+"Qwen3-8B, no-think",high,deflationary,2,8,3520.2200,281.6176,120.0000,100
+"Qwen3-8B, no-think",high,deflationary,3,6,4257.7600,255.4656,115.2000,100
+"Qwen3-8B, no-think",high,deflationary,4,5,5105.5000,255.2750,108.0000,100
+"Qwen3-8B, no-think",high,deflationary,5,4,6227.4000,249.0960,102.4000,100
+"Qwen3-8B, no-think",high,deflationary,6,3,8162.4000,244.8720,120.0000,100
+"Qwen3-8B, no-think",high,inflationary,1,3,2842.4000,85.2720,36.0000,100
+"Qwen3-8B, no-think",high,inflationary,2,4,2132.7000,85.3080,32.0000,100
+"Qwen3-8B, no-think",high,inflationary,3,5,1748.2000,87.4100,30.0000,100
+"Qwen3-8B, no-think",high,inflationary,4,6,1393.7000,83.6220,24.0000,100
+"Qwen3-8B, no-think",high,inflationary,5,8,1084.9500,86.7960,24.0000,100
+"Qwen3-8B, no-think",high,inflationary,6,10,790.3000,79.0300,20.0000,100
+"Qwen3-8B, no-think",low,deflationary,1,10,99.5400,9.9540,16.0000,100
+"Qwen3-8B, no-think",low,deflationary,2,8,197.5800,15.8064,25.6000,100
+"Qwen3-8B, no-think",low,deflationary,3,6,338.1600,20.2896,28.8000,100
+"Qwen3-8B, no-think",low,deflationary,4,5,547.1200,27.3560,24.0000,100
+"Qwen3-8B, no-think",low,deflationary,5,4,929.0400,37.1616,19.2000,100
+"Qwen3-8B, no-think",low,deflationary,6,3,1391.6800,41.7504,14.8800,100
+"Qwen3-8B, no-think",low,inflationary,1,3,105.0400,3.1512,4.8000,100
+"Qwen3-8B, no-think",low,inflationary,2,4,76.2600,3.0504,4.8000,100
+"Qwen3-8B, no-think",low,inflationary,3,5,52.5200,2.6260,4.0000,100
+"Qwen3-8B, no-think",low,inflationary,4,6,28.7800,1.7268,2.4000,100
+"Qwen3-8B, no-think",low,inflationary,5,8,10.0400,0.8032,0.6400,100
+"Qwen3-8B, no-think",low,inflationary,6,10,5.0400,0.5040,0.0000,100
+"Qwen3-14B, thinking",high,deflationary,1,10,2014.3232,201.4323,50.0000,99
+"Qwen3-14B, thinking",high,deflationary,2,8,2564.3333,205.1467,80.0000,99
+"Qwen3-14B, thinking",high,deflationary,3,6,3413.8081,204.8285,79.9800,99
+"Qwen3-14B, thinking",high,deflationary,4,5,4094.6566,204.7328,80.0000,99
+"Qwen3-14B, thinking",high,deflationary,5,4,5113.9798,204.5592,80.0000,99
+"Qwen3-14B, thinking",high,deflationary,6,3,6810.6869,204.3206,67.5000,99
+"Qwen3-14B, thinking",high,inflationary,1,3,22832.6429,684.9793,46.2000,98
+"Qwen3-14B, thinking",high,inflationary,2,4,5468.5510,218.7420,46.2000,98
+"Qwen3-14B, thinking",high,inflationary,3,5,4384.3673,219.2184,50.0000,98
+"Qwen3-14B, thinking",high,inflationary,4,6,3661.5816,219.6949,58.8900,98
+"Qwen3-14B, thinking",high,inflationary,5,8,2758.1429,220.6514,68.8800,98
+"Qwen3-14B, thinking",high,inflationary,6,10,2216.0000,221.6000,78.9000,98
+"Qwen3-14B, thinking",low,deflationary,1,10,214.8125,21.4812,6.9000,96
+"Qwen3-14B, thinking",low,deflationary,2,8,315.8854,25.2708,9.0000,96
+"Qwen3-14B, thinking",low,deflationary,3,6,438.5938,26.3156,9.9600,96
+"Qwen3-14B, thinking",low,deflationary,4,5,556.6146,27.8307,10.0000,96
+"Qwen3-14B, thinking",low,deflationary,5,4,728.1042,29.1242,10.0000,96
+"Qwen3-14B, thinking",low,deflationary,6,3,992.2604,29.7678,9.9900,96
+"Qwen3-14B, thinking",low,inflationary,1,3,3154.8469,94.6454,6.4500,98
+"Qwen3-14B, thinking",low,inflationary,2,4,623.4898,24.9396,6.4400,98
+"Qwen3-14B, thinking",low,inflationary,3,5,498.9694,24.9485,6.4500,98
+"Qwen3-14B, thinking",low,inflationary,4,6,415.7245,24.9435,6.4500,98
+"Qwen3-14B, thinking",low,inflationary,5,8,311.5000,24.9200,6.4400,98
+"Qwen3-14B, thinking",low,inflationary,6,10,249.3980,24.9398,6.4500,98
+"Qwen3-14B, no-think",high,deflationary,1,10,33002.8800,3300.2880,5200.0000,100
+"Qwen3-14B, no-think",high,deflationary,2,8,41253.6000,3300.2880,5200.0000,100
+"Qwen3-14B, no-think",high,deflationary,3,6,48720.5200,2923.2312,4599.9600,100
+"Qwen3-14B, no-think",high,deflationary,4,5,58385.0400,2919.2520,4600.0000,100
+"Qwen3-14B, no-think",high,deflationary,5,4,72957.5100,2918.3004,4600.0000,100
+"Qwen3-14B, no-think",high,deflationary,6,3,97179.9300,2915.3979,4599.9900,100
+"Qwen3-14B, no-think",high,inflationary,1,3,15000.0000,450.0000,450.0000,100
+"Qwen3-14B, no-think",high,inflationary,2,4,11500.0000,460.0000,460.0000,100
+"Qwen3-14B, no-think",high,inflationary,3,5,9000.0000,450.0000,450.0000,100
+"Qwen3-14B, no-think",high,inflationary,4,6,7000.0000,420.0000,420.0000,100
+"Qwen3-14B, no-think",high,inflationary,5,8,5000.0000,400.0000,400.0000,100
+"Qwen3-14B, no-think",high,inflationary,6,10,3000.0000,300.0000,300.0000,100
+"Qwen3-14B, no-think",low,deflationary,1,10,722.8400,72.2840,43.2000,100
+"Qwen3-14B, no-think",low,deflationary,2,8,907.9100,72.6328,43.2000,100
+"Qwen3-14B, no-think",low,deflationary,3,6,1110.0200,66.6012,42.4800,100
+"Qwen3-14B, no-think",low,deflationary,4,5,1380.1400,69.0070,55.5000,100
+"Qwen3-14B, no-think",low,deflationary,5,4,1641.9100,65.6764,62.1000,100
+"Qwen3-14B, no-think",low,deflationary,6,3,1972.9500,59.1885,60.3750,100
+"Qwen3-14B, no-think",low,inflationary,1,3,1915.0000,57.4500,69.0000,100
+"Qwen3-14B, no-think",low,inflationary,2,4,1505.7500,60.2300,69.0000,100
+"Qwen3-14B, no-think",low,inflationary,3,5,1231.8000,61.5900,69.0000,100
+"Qwen3-14B, no-think",low,inflationary,4,6,1038.0000,62.2800,69.0000,100
+"Qwen3-14B, no-think",low,inflationary,5,8,819.9400,65.5952,70.0000,100
+"Qwen3-14B, no-think",low,inflationary,6,10,650.9000,65.0900,69.0000,100

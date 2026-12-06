@@ -18,6 +18,12 @@ persona
 high                  0.000            0.607             0.0             0.012                  0.251               0.042         0.086        0.002
 low                   0.001            0.857             0.0             0.001                  0.126               0.013         0.002        0.000
 
+== primary strategy share, single-turn, by persona ==
+primary_strategy  arbitrary  budget_division  household_need  repeat_prior_quantity  round_number  stockpiling  dollars_over_price
+persona                                                                                                                           
+high                  0.000            0.787           0.000                  0.002         0.209        0.002               0.787
+low                   0.002            0.993           0.002                  0.000         0.003        0.000               0.993
+
 == verification: does the stated dollar target explain the quantity? ==
   judge named a spend target on 3717/5018 judged replies (74.1%)
   target * 100 / price lands within 5% of the actual quantity: 93.4%

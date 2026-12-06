@@ -1,0 +1,5 @@
+judge,budget_division,repeat_prior_quantity,round_number,ambiguous,none
+budget_division,570,1,618,1595,111
+repeat_prior_quantity,22,0,42,850,6
+round_number,64,0,390,585,23
+other,9,7,35,43,5

@@ -127,3 +127,4 @@ def test_judge_report_leaves_out_excluded_replies(tmp_path):
     _, report = summarize(path, exclude={("b", 1)})
     assert report.startswith("1 of 2 judgements excluded")
     assert "arbitrary" not in report
+    assert "single-turn, by persona" not in report  # no single-turn replies judged

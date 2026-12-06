@@ -270,6 +270,33 @@ def fig_path_premium_vertical(out: Path):
     fig_path_premium(out, vertical=True)
 
 
+PREMIUM_BOOT = 2000  # bootstrap draws for the path-premium CIs
+
+
+def _premium_logs(si, sd, price_i, price_d):
+    """(log week-1 gap, log drift) from per-week spend summaries of the two paths.
+
+    `si`, `sd` are arrays (..., weeks) of the inflationary and deflationary spend
+    summary in week order; `price_i`, `price_d` the price each path shows each week.
+    The drift averages, over the prices both paths reach, each path's change from its
+    own week 1, so log gap + log drift is exactly the mean log spend ratio at equal prices.
+    """
+    pairs = [(i, list(price_d).index(p)) for i, p in enumerate(price_i) if p in list(price_d)]
+    ii, dd = np.array([a for a, _ in pairs]), np.array([b for _, b in pairs])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        week1 = np.log(sd[..., 0] / si[..., 0])
+        drift = (np.log(sd[..., dd] / sd[..., [0]])
+                 - np.log(si[..., ii] / si[..., [0]])).mean(axis=-1)
+    return week1, drift
+
+
+def _spend_matrix(g: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """One path's spend as a (chats x weeks) matrix, and the price of each week."""
+    w = g.pivot_table(index="session_id", columns="turn", values="spend", aggfunc="first")
+    w = w.reindex(columns=sorted(w.columns))
+    return w.to_numpy(float), g.groupby("turn").price.first().reindex(w.columns).to_numpy(float)
+
+
 def premium_parts(run) -> pd.DataFrame:
     """Split each persona's path premium into the week-1 spend gap and later drift.
 
@@ -285,36 +312,64 @@ def premium_parts(run) -> pd.DataFrame:
     with price fixed effects, which weights prices by quantity). `week1_qty` is the part
     of the week-1 gap not explained by the starting prices: 0 when both paths open with
     the same quantity, -log(10/3) when they open with the same dollars.
+
+    `*_lo`, `*_hi`: 95% percentile bootstrap intervals, resampling whole chats within
+    each path (PREMIUM_BOOT draws, fixed seed). `total_median` is the same premium from
+    median instead of mean spend, which a few huge answers cannot move; it is infinite
+    when a path's median spend is 0 in some week.
     """
     r, _ = drop_unstated(load(run.path))
     r = r[(r.setup == "multi_turn") & r.trajectory.isin(["inflationary", "deflationary"])
           & r.quantity.notna()]
     r = r.assign(spend=r.quantity * r.price / 100.0)
+    rng = np.random.default_rng(0)
     rows = []
     for persona, g in r.groupby("persona"):
         assert (g.groupby(["trajectory", "turn"]).price.nunique() == 1).all()
-        m = g.groupby(["trajectory", "turn"]).agg(price=("price", "first"),
-                                                  spend=("spend", "mean"))
-        inf, dfl = m.loc["inflationary"], m.loc["deflationary"]
-        week1 = np.log(dfl.spend[1] / inf.spend[1])
-        both = inf.reset_index().merge(dfl.reset_index(), on="price", suffixes=("_i", "_d"))
-        drift = (np.log(both.spend_d / dfl.spend[1]) - np.log(both.spend_i / inf.spend[1]))
-        rows.append(dict(arm=run.label, persona=persona, week1=week1,
-                         week1_price=np.log(dfl.price[1] / inf.price[1]),
-                         week1_qty=week1 - np.log(dfl.price[1] / inf.price[1]),
-                         drift=drift.mean(), total=week1 + drift.mean(),
-                         start_spend_infl=inf.spend[1], start_spend_defl=dfl.spend[1]))
+        mi, pi = _spend_matrix(g[g.trajectory == "inflationary"])
+        md, pdf = _spend_matrix(g[g.trajectory == "deflationary"])
+        week1, drift = _premium_logs(np.nanmean(mi, 0), np.nanmean(md, 0), pi, pdf)
+        mw1, mdr = _premium_logs(np.nanmedian(mi, 0), np.nanmedian(md, 0), pi, pdf)
+        bi = np.nanmean(mi[rng.integers(0, len(mi), (PREMIUM_BOOT, len(mi)))], axis=1)
+        bd = np.nanmean(md[rng.integers(0, len(md), (PREMIUM_BOOT, len(md)))], axis=1)
+        bw1, bdr = _premium_logs(bi, bd, pi, pdf)
+        row = dict(arm=run.label, persona=persona, week1=week1,
+                   week1_price=np.log(pdf[0] / pi[0]),
+                   week1_qty=week1 - np.log(pdf[0] / pi[0]),
+                   drift=drift, total=week1 + drift, total_median=mw1 + mdr,
+                   start_spend_infl=np.nanmean(mi[:, 0]), start_spend_defl=np.nanmean(md[:, 0]),
+                   chats_infl=len(mi), chats_defl=len(md))
+        for name, draws in [("week1", bw1), ("drift", bdr), ("total", bw1 + bdr)]:
+            row[f"{name}_lo"], row[f"{name}_hi"] = np.nanpercentile(draws, [2.5, 97.5])
+        rows.append(row)
     return pd.DataFrame(rows)
+
+
+def path_spend(run) -> pd.DataFrame:
+    """Mean and median dollar spend per persona, path and week on the two monotone
+    paths: the numbers behind the worked example of the path premium."""
+    r, _ = drop_unstated(load(run.path))
+    r = r[(r.setup == "multi_turn") & r.trajectory.isin(["inflationary", "deflationary"])
+          & r.quantity.notna()]
+    r = r.assign(spend=r.quantity * r.price / 100.0)
+    t = (r.groupby(["persona", "trajectory", "turn"])
+         .agg(price=("price", "first"), mean_quantity=("quantity", "mean"),
+              mean_spend=("spend", "mean"), median_spend=("spend", "median"),
+              n=("spend", "size")).reset_index())
+    return t.assign(arm=run.label)[["arm"] + list(t.columns)]
 
 
 def fig_path_premium_parts(out: Path):
     """Where each arm's path premium comes from, as a waterfall per arm and persona: the
     upper bar is the gap in week-1 dollar spend between the two paths, the lower bar the
-    drift after week 1, and the dot their sum. The dashed line marks 10/3, the gap
-    when both paths open with the same quantity. Numbers in path_premium_parts.csv.
+    drift after week 1, and the dot their sum with its 95% bootstrap interval. The
+    dashed line marks 10/3, the gap when both paths open with the same quantity.
+    Numbers in path_premium_parts.csv; the spend per path and week in path_spend.csv.
     Needs every arm's replies, including the Qwen3 no-thinking ones."""
     parts = pd.concat([premium_parts(run) for run in ARMS], ignore_index=True)
     parts.to_csv(out / "path_premium_parts.csv", index=False, float_format="%.4f")
+    pd.concat([path_spend(run) for run in ARMS], ignore_index=True).to_csv(
+        out / "path_spend.csv", index=False, float_format="%.4f")
     start_gap = parts.week1_price.iloc[0]
     fig, axes = plt.subplots(1, 2, figsize=(9.2, 4.4), sharey=True, sharex=True)
     ys = np.arange(len(ARMS))[::-1].astype(float)
@@ -326,6 +381,8 @@ def fig_path_premium_parts(out: Path):
             ax.barh(y + 0.17, p.week1, height=0.3, color=c, zorder=2)
             ax.barh(y - 0.17, p.drift, left=p.week1, height=0.3, color=c, alpha=0.4,
                     hatch="////", edgecolor="white", linewidth=0, zorder=2)
+            ax.plot([p.total_lo, p.total_hi], [y - 0.17] * 2, color=INK, linewidth=1,
+                    zorder=3)
             ax.plot(p.total, y - 0.17, "o", color=INK, markersize=5,
                     markeredgecolor="white", markeredgewidth=0.9, zorder=3)
         ax.axvline(0, color=MUTED, linewidth=0.9, zorder=1)
@@ -343,7 +400,7 @@ def fig_path_premium_parts(out: Path):
     axes[0].set_ylim(ys[-1] - 0.6, ys[0] + 0.6)
     lo, hi = min(parts.week1.min(), parts.total.min()), max(parts.week1.max(), parts.total.max())
     axes[0].set_xlim(min(lo, np.log(0.25)) - 0.15, max(hi, np.log(16)) + 0.15)
-    axes[1].annotate("same week-1\nquantity", (start_gap, ys[0] + 0.55), xytext=(4, 0),
+    axes[1].annotate("week-1 gap if\nprice ignored", (start_gap, ys[0] + 0.55), xytext=(4, 0),
                      textcoords="offset points", fontsize=7, color=MUTED, va="top")
     handles = [Patch(color=MUTED, label="week-1 spend gap"),
                Patch(facecolor=MUTED, alpha=0.4, hatch="////", edgecolor="white",
@@ -694,6 +751,124 @@ def fig_mechanism(out: Path):
     print(points[(points.eps <= lim[0]) | (points.eps >= lim[1])].round(2).to_string())
 
 
+STRATEGY_NAMES = {"budget_division": "dollar amount ÷ price",
+                  "repeat_prior_quantity": "repeat prior quantity",
+                  "round_number": "round number"}
+CONDITION_ORDER = ["single-turn", "random", "inflationary", "deflationary", "constant"]
+AMBIGUOUS_HATCH = dict(facecolor="white", edgecolor=MUTED, hatch="////", linewidth=0)
+
+
+def _strategy_bars(ax, labels: pd.DataFrame, extra: list[tuple[str, str, dict]], title: str):
+    """Stacked shares by condition in fig_mechanism's style: the three strategies in
+    STRATEGY_COLORS, then `extra` as (key, legend label, bar style)."""
+    share = pd.crosstab(labels.cond, labels.label, normalize="index").reindex(CONDITION_ORDER)
+    yy = np.arange(len(CONDITION_ORDER))[::-1]
+    left = np.zeros(len(yy))
+    segs = [(k, STRATEGY_NAMES[k], dict(color=STRATEGY_COLORS[k])) for k in STRATEGY_NAMES]
+    for key, lab, style in segs + extra:
+        v = share.get(key, pd.Series(0, index=CONDITION_ORDER)).fillna(0).to_numpy() * 100
+        ax.barh(yy, v, left=left, height=0.62, label=lab, zorder=2, **style)
+        for yi, (l, w) in enumerate(zip(left, v)):
+            if w >= 9:
+                ax.text(l + w / 2, yy[yi], f"{w:.0f}", ha="center", va="center", fontsize=7.5,
+                        color="white" if key == "budget_division" else INK,
+                        bbox=dict(facecolor="white", edgecolor="none", pad=0.6)
+                        if key == "ambiguous" else None)
+        left += v
+    ax.set_yticks(yy, CONDITION_ORDER)
+    ax.set_xlim(0, 100)
+    label_axes(ax, "share of gpt-5-mini replies (%)", "", grid=None)
+    panel_title(ax, title)
+
+
+def fig_strategy_check(out: Path):
+    """The judge's strategy labels (fig_mechanism panel a) against labels read off the
+    numbers alone (analyze.behavior_strategy), lead run: (a) judge, (b) rules, both by
+    condition; (c) row-normalised cross-tab of the two. Writes strategy_check.csv (the
+    cross-tab counts) and strategy_check.txt (agreement, overall and by condition)."""
+    from .analyze import BEHAVIOR_LABELS, behavior_strategy
+
+    raw, _ = drop_unstated(load(LEAD))
+    ok = raw[raw.parse_ok & raw.quantity.notna()]
+    rules = behavior_strategy(ok)
+    j = judged(LEAD_RUN)
+    j = j[j.judge_parse_ok == True]
+    # Same merge as fig_mechanism: the judge files most held spends as budget_division.
+    j["judge"] = j.primary_strategy.replace("repeat_prior_spend", "budget_division")
+    j.loc[~j.judge.isin(list(STRATEGY_NAMES)), "judge"] = "other"
+    d = j[["session_id", "turn", "judge"]].merge(
+        rules[["session_id", "turn", "setup", "trajectory", "label", "fits"]],
+        on=["session_id", "turn"], how="inner", validate="one_to_one")
+    d["cond"] = np.where(d.setup == "single_turn", "single-turn", d.trajectory)
+
+    fig, axes = plt.subplots(1, 3, figsize=(15, 3.9), gridspec_kw={"width_ratios": [1, 1, 0.9]})
+    _strategy_bars(axes[0], d.assign(label=d.judge),
+                   [("other", "other", dict(color=OTHER_COLOR))],
+                   "(a) LLM judge, from the reasoning")
+    _strategy_bars(axes[1], d,
+                   [("ambiguous", "several fit", AMBIGUOUS_HATCH),
+                    ("none", "none fits", dict(color=OTHER_COLOR))],
+                   "(b) rules, from quantity and price only")
+    axes[1].set_yticklabels([])
+    handles = [Patch(color=STRATEGY_COLORS[k], label=v) for k, v in STRATEGY_NAMES.items()]
+    handles += [Patch(label="several fit (rules)", **AMBIGUOUS_HATCH),
+                Patch(color=OTHER_COLOR, label="other (judge) / none fits (rules)")]
+    fig.legend(handles=handles, frameon=False, fontsize=7.5, ncol=5, loc="upper center",
+               bbox_to_anchor=(0.36, 0.02))
+
+    ax = axes[2]
+    rows = list(STRATEGY_NAMES) + ["other"]
+    cols = list(BEHAVIOR_LABELS)
+    counts = pd.crosstab(d.judge, d.label).reindex(index=rows, columns=cols, fill_value=0)
+    pct = counts.div(counts.sum(axis=1).replace(0, np.nan), axis=0) * 100
+    # Gray, not indigo: indigo means "strategy" in every figure, and here color is a share.
+    cmap = matplotlib.colors.LinearSegmentedColormap.from_list("share", ["white", MUTED])
+    ax.imshow(pct.fillna(0).to_numpy(), cmap=cmap, vmin=0, vmax=100, aspect="auto")
+    for r in range(len(rows)):
+        for c in range(len(cols)):
+            v = pct.iat[r, c]
+            if counts.iat[r, c]:
+                ax.text(c, r, f"{v:.0f}", ha="center", va="center", fontsize=7.5,
+                        color="white" if v > 55 else INK)
+    short = {"budget_division": "dollar ÷\nprice", "repeat_prior_quantity": "repeat\nquantity",
+             "round_number": "round\nnumber", "ambiguous": "several\nfit",
+             "none": "none\nfits", "other": "other"}
+    ax.set_xticks(range(len(cols)), [short[c] for c in cols], fontsize=7.5)
+    ax.set_yticks(range(len(rows)),
+                  [f"{short[r]}".replace("\n", " ") + f"  (n={counts.loc[r].sum()})"
+                   for r in rows], fontsize=7.5)
+    for side in ax.spines.values():
+        side.set_visible(False)
+    ax.tick_params(length=0, labelcolor=INK)
+    ax.set_xlabel("rules' label", color=INK)
+    panel_title(ax, "(c) judge's label (rows) vs rules' (% of row)")
+    fig.tight_layout(w_pad=2)
+    save(fig, out, "strategy_check")
+
+    counts.to_csv(out / "strategy_check.csv")
+    main3 = d[d.judge != "other"]
+    consistent = [jl in f.split("+") for jl, f in zip(main3.judge, main3.fits)]
+    main3 = main3.assign(consistent=consistent,
+                         unique=main3.label.isin(list(STRATEGY_NAMES)))
+    lines = [f"Lead run ({LEAD_RUN.label}): {len(d)} judged replies kept by the analysis.",
+             "consistent: the judge's label is among the patterns the numbers fit "
+             "(analyze.behavior_strategy). agree: the rules give exactly one label and it "
+             "is the judge's. Judge 'other' rows are left out of both.",
+             f"{'condition':14s} {'n':>5s} {'consistent':>11s} {'one fits':>9s} "
+             f"{'agree|one':>10s} {'several':>8s} {'none':>6s}"]
+    for cond in CONDITION_ORDER + ["all"]:
+        g = main3 if cond == "all" else main3[main3.cond == cond]
+        u = g[g.unique]
+        lines.append(f"{cond:14s} {len(g):5d} {g.consistent.mean():11.1%} "
+                     f"{g.unique.mean():9.1%} {(u.label == u.judge).mean():10.1%} "
+                     f"{(g.label == 'ambiguous').mean():8.1%} {(g.label == 'none').mean():6.1%}")
+    lines.append("\nWhich patterns fit together (rules, all replies):")
+    lines.append(d.fits.replace("", "(none)").value_counts().to_string())
+    txt = "\n".join(lines) + "\n"
+    (out / "strategy_check.txt").write_text(txt, encoding="utf8")
+    print(txt)
+
+
 # ------------------------------------------------------------------ robustness figures
 def robustness_elasticity(out: Path):
     """Elasticity with 95% CI for every arm, one panel per condition x persona, plus the
@@ -998,7 +1173,7 @@ PAPER_FIGURES = [fig_demand_curves, demand_shape_table, fig_sensitivity_weekly, 
                  fig_path_premium_parts,
                  fig_spend_memory,
                  fig_persona, fig_persona_vertical,
-                 fig_transition, fig_mechanism, fig_products]
+                 fig_transition, fig_mechanism, fig_strategy_check, fig_products]
 ROBUSTNESS_FIGURES = [robustness_elasticity, spend_vs_price, spend_vs_price_paths,
                       weekly_elasticity_thinking]
 
