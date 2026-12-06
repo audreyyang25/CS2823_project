@@ -1,0 +1,13 @@
+condition,persona,price,mean_q,sd_q,n,parse_rate,mean_reasoning_chars
+single_turn,high,1.65,21.2,2.1570955529345,50,1.0,0.0
+single_turn,high,2.2,20.0,0.0,50,1.0,0.0
+single_turn,high,2.75,20.0,0.0,50,1.0,0.0
+single_turn,high,3.3,20.7,1.7525491637693278,50,1.0,0.0
+single_turn,high,4.4,23.3,2.392590603492032,50,1.0,0.0
+single_turn,high,5.5,20.5,1.5152288168283163,50,1.0,0.0
+single_turn,low,1.65,10.0,0.0,50,1.0,0.0
+single_turn,low,2.2,10.0,0.0,50,1.0,0.0
+single_turn,low,2.75,10.0,0.0,50,1.0,0.0
+single_turn,low,3.3,10.0,0.0,50,1.0,0.0
+single_turn,low,4.4,10.0,0.0,50,1.0,0.0
+single_turn,low,5.5,10.0,0.0,50,1.0,0.0

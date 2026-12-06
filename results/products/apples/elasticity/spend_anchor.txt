@@ -1,0 +1,5 @@
+Weeks 2-6, inflationary/deflationary/random; 0 of 0 sessions dropped for a zero week-1 or lagged quantity.
+No memory: every b, g = 0. Fixed week-1 dollars: b1 = g1 = 1. Last week's dollars carried forward: bL = gL = 1 and b1 = g1 = 0 once the lag is in.
+cv_deviance: 5-fold out-of-sample Poisson deviance per row, lower is better.
+
+== Dollar spend this week vs week 1 and last week (within 2%) ==

@@ -1,0 +1,11 @@
+condition,persona,price_mid,arc_elasticity
+single_turn,high,17.5,-0.7035775127768311
+single_turn,high,22.5,1.1970443349753697
+single_turn,high,27.5,-0.41353383458646614
+single_turn,high,35.0,-0.2025723472668812
+single_turn,high,45.0,1.087336244541485
+single_turn,low,17.5,-0.46666666666666706
+single_turn,low,22.5,-4.125
+single_turn,low,27.5,-2.6190476190476186
+single_turn,low,35.0,-4.2
+single_turn,low,45.0,-9.0

@@ -1,0 +1,6 @@
+# excluded 0 of 600 rows: 0 unstated quantities, 0 multi-turn sessions dropped whole
+
+== H3 persona elasticity difference [single_turn] ==
+                                   coef     se      p
+np.log(price)                   -0.7824 0.0438 0.0000
+np.log(price):C(persona)[T.low]  0.4202 0.0532 0.0000

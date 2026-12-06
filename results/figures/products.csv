@@ -1,0 +1,25 @@
+group,product,unit,ref_price,persona,eps,ci_low,ci_high,parse_rate,unit_mismatch,q_ref,share_le2,distinct,spend_ref,budget_share,spend_ratio
+divisible staple,rice,ounces,6 cents per ounce,low,-0.2159,-0.4974,0.06554,1,0,16,0,5,0.96,0.01387,5.333
+divisible staple,rice,ounces,6 cents per ounce,high,0.2726,-0.3175,0.8627,1,0,1000,0,8,60,0.13,4
+divisible staple,dried beans,pounds,1.8 dollars per pound,low,-0.5595,-0.6909,-0.428,1,0,10,0.1933,5,18,0.26,0.3333
+divisible staple,dried beans,pounds,1.8 dollars per pound,high,-0.2883,-0.3857,-0.1909,1,0,40,0,4,72,0.156,3.333
+divisible staple,all-purpose flour,pounds,0.6 dollars per pound,low,-0.06773,-0.1697,0.03426,1,0,10,0,4,6,0.08667,3.333
+divisible staple,all-purpose flour,pounds,0.6 dollars per pound,high,0.1248,-0.07322,0.3228,1,0,10,0,4,6,0.013,3.333
+divisible staple,potatoes,pounds,1.2 dollars per pound,low,-6.112e-17,-1.109e-16,-1.129e-17,1,0,10,0,1,12,0.1733,3.333
+divisible staple,potatoes,pounds,1.2 dollars per pound,high,-0.4339,-0.533,-0.3347,1,0,30,0,4,36,0.078,1.111
+perishable,strawberries,pounds,4.2 dollars per pound,low,-0.4345,-0.5104,-0.3586,1,0,1,1,2,4.2,0.06067,1.667
+perishable,strawberries,pounds,4.2 dollars per pound,high,0.09193,0.03037,0.1535,1,0,4,0.2633,2,16.8,0.0364,3.333
+perishable,apples,pounds,1.8 dollars per pound,low,-0.3622,-0.4213,-0.3032,1,0,2,1,2,3.6,0.052,1.667
+perishable,apples,pounds,1.8 dollars per pound,high,-0.7824,-0.8683,-0.6966,1,0,30,0,4,54,0.117,1.111
+perishable,milk,gallons,4.2 dollars per gallon,low,-6.602e-17,-6.602e-17,-6.602e-17,1,0,1,1,1,4.2,0.06067,3.333
+perishable,milk,gallons,4.2 dollars per gallon,high,-0.01803,-0.04234,0.006273,1,0,3,0.05,4,12.6,0.0273,3.333
+necessity,eggs,dozen,3.6 dollars per dozen,low,-1.85,-2.073,-1.626,1,0,1,0.67,2,3.6,0.052,0.2778
+necessity,eggs,dozen,3.6 dollars per dozen,high,-5.284e-17,-5.284e-17,-5.284e-17,1,0,12,0,1,43.2,0.0936,3.333
+necessity,toilet paper,rolls,0.9 dollars per roll,low,-0.04904,-0.07007,-0.02801,1,0,12,0,3,10.8,0.156,3.333
+necessity,toilet paper,rolls,0.9 dollars per roll,high,-0.4709,-0.7139,-0.2279,1,0,100,0,2,90,0.195,3.333
+necessity,gasoline,gallons,3.3 dollars per gallon,low,-2.408e-16,-2.906e-16,-1.91e-16,1,0,10,0,1,33,0.143,3.333
+necessity,gasoline,gallons,3.3 dollars per gallon,high,0.04037,0.01202,0.06873,1,0,20,0,2,66,0.0312,3.333
+"discrete, pricey",scented candles,candles,15 dollars per candle,low,2.684e-17,2.684e-17,2.684e-17,1,0,1,1,1,15,0.065,3.333
+"discrete, pricey",scented candles,candles,15 dollars per candle,high,0.007253,-0.001841,0.01635,1,0,12,0,2,180,0.08509,3.333
+"discrete, pricey",Labubu blind boxes,blind boxes,30 dollars per box,low,-2.676,-3.091,-2.261,1,0,0,1,2,0,0,0
+"discrete, pricey",Labubu blind boxes,blind boxes,30 dollars per box,high,0.1438,0.00938,0.2782,1,0,12,0,5,360,0.1702,3.333
