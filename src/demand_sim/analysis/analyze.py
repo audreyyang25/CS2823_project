@@ -1,23 +1,17 @@
-"""Fit demand curves and price elasticities from a run's replies (see `load`).
+"""Fit demand curves and price elasticities from one run's replies.
 
-Usage:
     python -m demand_sim.analysis.analyze results/qwen3-8b-think
 
-Writes summary.csv, elasticities.csv, arc_elasticities.csv, tests.txt,
-first_exposure.txt and the demand_curves*.png family (raw, _demeaned and _ratio,
-each with a shared and an _own_y y-axis) into the run directory, plus the
-week-by-week elasticity analysis: weekly_elasticity.{csv,png} (cross-sectional,
-random trajectory), transition_elasticity.{csv,png} (within-chat, step t-1 -> t)
-and elasticity_dynamics.txt (their tests), and spend_anchor.{csv,txt} (does a week's
-purchase remember week 1's or last week's dollar spend?).
+Writes, under the run directory (paths from `demand_sim.layout.output`): summary.csv,
+the demand_curves*.png family, elasticities.csv, arc_elasticities.csv, tests.txt,
+first_exposure.txt, weekly and transition elasticities with their tests
+(elasticity_dynamics.txt), spend_anchor.{csv,txt}, and for reasoning runs
+reasoning.csv and reasoning_quality.csv.
 
-Elasticity is estimated with a Poisson GLM, log E[q] = a + eps * log P, so eps is a
-constant price elasticity that handles q = 0 without an ad-hoc log(q + 1). The Poisson
-mean is still consistent under overdispersion (likely once quantities are tens of
-ounces rather than single units) because the cluster-robust covariance below does not
-assume var = mean; only a nominal Poisson likelihood ratio would be invalid.
-Standard errors are clustered by chat session, since multi-turn answers within one
-chat are not independent.
+Elasticity is a Poisson GLM, log E[q] = a + eps * log P, which handles q = 0. The
+Poisson mean is consistent under overdispersion because the covariance is
+cluster-robust rather than var = mean. Standard errors are clustered by chat session,
+since answers within one chat are not independent.
 """
 
 from __future__ import annotations
@@ -42,9 +36,8 @@ from .style import (FIGURE_RC, MUTED, PERSONA_COLORS, PERSONAS, SINGLE_TURN_COLO
 
 
 def load(run_dir: Path) -> pd.DataFrame:
-    """One row per reply. Falls back to reasoning.csv, which holds every row and column
-    this module needs when every reply carried reasoning, because the raw replies of the
-    thinking runs are too large to commit."""
+    """One row per reply, from responses.jsonl or, when that is absent (it is not
+    committed for the Qwen3 runs), from reasoning.csv after checking it holds every reply."""
     raw, sheet = run_dir / "responses.jsonl", output(run_dir, "reasoning.csv")
     if raw.exists():
         df = pd.read_json(raw, lines=True)
@@ -93,13 +86,9 @@ def excluded_keys(run_dir: Path) -> set[tuple[str, int]]:
 
 
 def axis_labels(run_dir: Path) -> tuple[str, str]:
-    """Unit-aware plot labels, read from the config the run saved alongside itself.
-
-    Units are abbreviated to match the cross-run figures, "price (¢/oz)" and
-    "mean quantity (oz)": the abbreviation is the shortest quantity alias, and a price
-    phrase "cents per <alias>" becomes "¢/<abbreviation>" ("dollars per <alias>",
-    "$/<abbreviation>"). Only the labels change; the config's wording is what the
-    prompts use and is left alone.
+    """(price, quantity) axis labels from the run's saved config, abbreviated as in the
+    cross-run figures: "price (¢/oz)", "mean quantity (oz)". The unit is the shortest
+    quantity alias; "cents per <alias>" becomes "¢/<unit>", "dollars per ..." "$/<unit>".
     """
     import yaml
 
@@ -123,15 +112,10 @@ MIN_OBS, MIN_CLUSTERS, MIN_PRICES = 6, 3, 3
 
 
 def poisson_fit(formula: str, data: pd.DataFrame):
-    """Cluster-robust Poisson fit, or None when the cell cannot support one.
-
-    A saturated cell (as many parameters as points) gives perfect separation, and
-    cluster-robust SEs need more clusters than parameters, so a 2-point smoke cell
-    raises inside statsmodels. Returning None lets callers skip rather than crash.
-    """
+    """Poisson fit with session-clustered SEs, or None when the cell is too small
+    (cluster-robust SEs need more clusters than parameters)."""
     groups = pd.factorize(data.session_id)[0]
-    # Only a fit on price needs price variation: the constant-path drift fit
-    # (quantity ~ turn) has a single price by design.
+    # The constant-path drift fit (quantity ~ turn) has one price by design.
     needs_price = "price" in formula
     if (len(data) < MIN_OBS
             or (needs_price and data.price.nunique() < 2)
@@ -147,11 +131,8 @@ def poisson_fit(formula: str, data: pd.DataFrame):
 
 
 def summarize(kept: pd.DataFrame, asked: pd.DataFrame) -> pd.DataFrame:
-    """Per cell: quantity stats over the replies kept, parse rate over every reply asked.
-
-    The modal answer and its share show when one repeated answer drives a cell's mean
-    (e.g. a single huge quantity at one price); zero_share counts replies buying nothing.
-    """
+    """Per cell: quantity statistics over the replies kept, parse rate over every reply
+    asked. The modal answer and its share show when one repeated answer drives a mean."""
     keys = ["condition", "persona", "price"]
     aggs = dict(mean_q=("quantity", "mean"), sd_q=("quantity", "std"), n=("quantity", "size"),
                 median_q=("quantity", "median"),
@@ -172,11 +153,8 @@ AFTER_WEEK_1 = " (weeks 2-6)"
 
 
 def with_history_only(ok: pd.DataFrame) -> pd.DataFrame:
-    """Multi-turn rows from week 2 on, condition suffixed AFTER_WEEK_1.
-
-    Week 1 of a multi-turn chat is the single-turn question with no history yet, so
-    an all-weeks estimate blends in one single-turn week; this is the clean contrast.
-    """
+    """Multi-turn rows from week 2 on, condition suffixed AFTER_WEEK_1. Week 1 is the
+    single-turn question, so this is the clean contrast with single-turn."""
     later = ok[(ok.setup == "multi_turn") & (ok.turn > 1)]
     return later.assign(condition=later.condition + AFTER_WEEK_1)
 
@@ -213,15 +191,13 @@ def arc_elasticities(summary: pd.DataFrame) -> pd.DataFrame:
 
 
 def demand_shape(summary: pd.DataFrame, alpha: float = 0.05) -> pd.DataFrame:
-    """Does each demand curve slope down, and where it rises with price, is the rise real?
+    """Where a demand curve rises with price, is the rise significant?
 
-    One row per condition x persona over the conditions with more than one price.
-    `rises`: mean quantity goes up somewhere between adjacent prices. For every such
-    step, a two-sided Welch t-test on the two cells' means (from summary.csv's sd_q and
-    n); `p_rise` and `step` are the most significant one, `significant` is p < alpha.
-    The test assumes independent replies, which holds in single-turn (one chat per
-    reply) but not multi-turn (a chat answers at several prices), so multi-turn rows
-    get the count only, p left blank.
+    One row per condition x persona with more than one price. `rises`: mean quantity
+    increases between some pair of adjacent prices. Each such step gets a two-sided
+    Welch t-test from sd_q and n; `step` and `p_rise` are the most significant one.
+    The test assumes independent replies, true only in single-turn, so multi-turn
+    rows report the count without a p-value.
     """
     rows = []
     for (cond, persona), g in summary.groupby(["condition", "persona"]):
@@ -247,6 +223,8 @@ def demand_shape(summary: pd.DataFrame, alpha: float = 0.05) -> pd.DataFrame:
 
 
 def hypothesis_tests(ok: pd.DataFrame) -> str:
+    """tests.txt: single vs multi-turn (H1), path dependence (H2), constant-price drift,
+    and the persona difference (H3)."""
     out = []
 
     def section(title, res=None, terms=()):
@@ -324,14 +302,9 @@ BASELINE_CONDITION = "multi_turn/constant"
 
 
 def baselines(df: pd.DataFrame) -> dict[str, tuple[float, float, float]]:
-    """Per persona: (price, mean quantity q0, SE of q0) of the constant-price condition.
-
-    This is the reference the normalized plots are drawn against. The constant
-    trajectory repeats one price, so the cell is unique per persona; a run without it
-    (a smoke config, say) returns {} and the normalized plots are skipped. The SE is
-    taken across sessions, not rows: a constant chat repeats its answer week after
-    week, so its six rows are one observation and a row-level SE would be ~sqrt(6)
-    too small.
+    """Per persona: (price, mean quantity q0, SE of q0) on the constant path, the
+    reference for the normalized plots ({} if the run has no constant path). The SE is
+    across sessions, since a constant chat's six answers are not independent.
     """
     out = {}
     const = df[(df.condition == BASELINE_CONDITION) & df.quantity.notna()]
@@ -370,17 +343,12 @@ def condition_style(cond: str, one_price: bool = False) -> dict:
 def plot(summary: pd.DataFrame, path: Path, labels: tuple[str, str] = ("price", "mean quantity"),
          sharey: bool = True, mode: str = "raw",
          base: dict[str, tuple[float, float, float]] | None = None, dpi: int = 200) -> None:
-    """One panel per persona. sharey=True puts personas on one y scale, so levels compare
-    directly; sharey=False fits each panel's y-axis to its own data, so the shape of a
-    persona whose quantities are much smaller is not flattened against the other's.
+    """Demand curves, one panel per persona (mean ± SE), on a shared or own y-axis.
 
-    mode="demeaned" subtracts the persona's constant-price mean quantity q0 (so the
-    constant condition sits at 0, in quantity units). mode="ratio" divides by q0 and
-    draws log-log axes, where a constant-elasticity curve is a straight line through
-    (P0, 1) with slope eps; guide lines for eps = 0 and eps = -1 are drawn through it.
-    Ratios are unit-free, so they put personas and models on one scale. Error bars are
-    the cell's SE shifted or scaled by q0; q0's own SE is printed in the panel title,
-    not propagated, because it is shared by every point in the panel.
+    mode="demeaned" subtracts the persona's constant-path mean q0; mode="ratio" divides
+    by q0 on log-log axes, where a constant-elasticity curve is a line of slope eps
+    through (P0, 1), drawn with eps = 0 and -1 guides. q0's SE is shown in the panel
+    title rather than propagated, since every point in the panel shares it.
     """
     base = base or {}
     personas = in_persona_order(summary.persona.unique())
@@ -434,17 +402,12 @@ FIRST_STARTS = ["constant", "inflationary", "deflationary"]
 
 
 def first_exposure(ok: pd.DataFrame) -> str:
-    """Is the first purchase in a chat price-sensitive? Week-1 rows only.
+    """first_exposure.txt: is the first purchase in a chat price-sensitive?
 
-    Week 1 has no history, so it is the purest first exposure to a price. The three
-    deterministic trajectories start at different prices (constant at the reference,
-    inflationary at the lowest, deflationary at the highest), and the random trajectory
-    starts anywhere on the grid, so week 1 alone traces a demand curve. If the model
-    anchors on a default first purchase, the week-1 elasticity is near 0 and the three
-    starts agree; if it does budget/price arithmetic from the start, it is near -1.
-    Single-turn is also a first exposure and is reported alongside for comparison, as
-    is the all-weeks multi-turn elasticity. Mann-Whitney rather than t-tests because
-    answers cluster on round numbers with heavy right tails.
+    Week 1 has no history. The constant, inflationary and deflationary paths start at
+    the reference, lowest and highest price, and the random path anywhere, so week 1
+    alone traces a demand curve; single-turn and the all-weeks fit are shown alongside.
+    Rank tests, because answers cluster on round numbers with heavy right tails.
     """
     out = []
     mt = ok[ok.setup == "multi_turn"]
@@ -502,17 +465,15 @@ DYNAMIC_TRAJECTORIES = MONOTONE + ["random"]
 
 
 def with_previous_week(mt: pd.DataFrame) -> pd.DataFrame:
-    """Attach prev_price / prev_quantity from the SAME session's previous week.
+    """Attach prev_price / prev_quantity from the same session's previous week.
 
-    Joined on turn - 1 rather than shifted, because unparsed replies are already gone
-    from `ok`: a shift would silently pair week 4 with week 2 when week 3 is missing.
-    Week-1 rows (and rows whose previous week did not parse) get NaN.
+    Joined on turn - 1, not shifted: excluded replies leave gaps, and a shift would pair
+    week 4 with week 2. Rows without a previous week get NaN.
     """
     prev = mt[["session_id", "turn", "price", "quantity"]].rename(
         columns={"price": "prev_price", "quantity": "prev_quantity"})
     prev = prev.assign(turn=prev.turn + 1)
-    # run.py already saves prev_price (same meaning); drop it so the merge cannot
-    # collide into prev_price_x / prev_price_y.
+    # responses.jsonl already has prev_price; drop it so the merge does not suffix it.
     mt = mt.drop(columns=["prev_price", "prev_quantity"], errors="ignore")
     return mt.merge(prev, on=["session_id", "turn"], how="left")
 
@@ -523,19 +484,13 @@ def _turn_of(term: str) -> int:
 
 
 def weekly_elasticity(ok: pd.DataFrame) -> tuple[pd.DataFrame, str]:
-    """Cross-sectional elasticity eps_t at each week, from the random trajectory only.
+    """Cross-sectional elasticity eps_t at each week, random path only.
 
-    At a given week the constant, inflationary and deflationary paths each show ONE
-    price to every session, so they carry no price variation within a week; only the
-    random shuffle puts all price levels in every week. Its histories are random too,
-    so eps_t is the week-t elasticity averaged over random price histories, free of
-    the rising/falling-path confound.
-
-    One pooled Poisson GLM per persona, log E[q] = a_t + eps_t log P, with a separate
-    intercept and slope per week and SEs clustered by session (a chat contributes six
-    rows). Reported alongside: a joint Wald test that all eps_t are equal, a linear
-    trend in eps over weeks, and the same model plus log(previous price), which
-    separates sensitivity to today's price from a carry-over of last week's.
+    The other paths show one price to every session in a given week, so only the random
+    path has price variation within a week. One Poisson GLM per persona,
+    log E[q] = a_t + eps_t log P, SEs clustered by session. Also reported: a Wald test
+    that all eps_t are equal, a linear trend in eps_t, and the coefficient on
+    log(previous price) with this week's price held fixed.
     """
     rnd = ok[(ok.setup == "multi_turn") & (ok.trajectory == "random")]
     rnd = with_previous_week(rnd)
@@ -599,22 +554,16 @@ def _binomial_fit(endog: np.ndarray, exog: np.ndarray, groups) -> object | None:
 
 
 def transition_elasticity(ok: pd.DataFrame) -> tuple[pd.DataFrame, str]:
-    """Within-chat elasticity of each week-to-week step, t-1 -> t.
+    """Within-chat elasticity of each week-to-week step t-1 -> t.
 
-    This is a Poisson fixed-effects fit on the two weeks of the step:
-    log E[q_is] = a_i + eps * log P_is for s in {t-1, t}, where a_i is a per-session
-    intercept, so eps is identified only from price CHANGES within a chat. With two
-    periods the session intercepts drop out exactly: conditional on q_{t-1} + q_t, q_t
-    is binomial with logit = eps * dlogP. So this is fitted as a binomial GLM with no
-    intercept. Zero purchases need no special handling, and a session with zero in both
-    weeks carries no information and drops out by itself.
+    A two-period Poisson fit with session fixed effects, log E[q_is] = a_i + eps log P_is.
+    Conditional on q_{t-1} + q_t, q_t is binomial with logit eps * dlogP, so it is fitted
+    as an intercept-free binomial GLM; sessions with zero in both weeks drop out.
 
-    For the monotone paths dlogP is the same for every session, so the estimate is
-    exactly log(sum q_t / sum q_{t-1}) / dlogP: the change in total quantity per log
-    price change. Any week-to-week drift unrelated to price is folded into that number.
-    The constant trajectory's log change at the same step measures that drift directly
-    and is printed for comparison. The random trajectory's dlogP varies by session,
-    which permits a drift-robust (intercept) test of rises vs falls.
+    On a monotone path dlogP is common to all sessions, so eps also absorbs any drift
+    unrelated to price; the constant path's log change at each step measures that drift
+    and is printed alongside. The random path's varying dlogP allows a drift-robust
+    test of rises vs falls.
     """
     mt = ok[ok.setup == "multi_turn"]
     pairs = with_previous_week(mt).dropna(subset=["prev_quantity"])
@@ -694,12 +643,12 @@ ANCHOR_MODELS = {
 }
 ANCHOR_TERMS = ["log_p", "log_q1", "log_p1", "log_q_lag", "log_p_lag"]
 ANCHOR_FOLDS = 5
-SAME_SPEND = 0.02  # spends within 2% of each other count as the same dollar amount
+SAME_SPEND = 0.02  # spends within 2% count as the same dollar amount
 
 
 def _cv_deviance(formula: str, data: pd.DataFrame) -> float:
-    """Mean out-of-sample Poisson deviance per row, folds keyed on session identity
-    (stable_int) so whole chats are held out and the split never depends on row order."""
+    """Mean out-of-sample Poisson deviance per row; folds hold out whole sessions,
+    assigned by stable_int so the split does not depend on row order."""
     from ..experiment.run import stable_int
 
     fold = data.session_id.map(lambda s: stable_int("anchor-cv", s) % ANCHOR_FOLDS)
@@ -720,26 +669,19 @@ def _cv_deviance(formula: str, data: pd.DataFrame) -> float:
 
 
 def spend_anchor(ok: pd.DataFrame) -> tuple[pd.DataFrame, str]:
-    """Does this week's purchase remember week 1, last week, or neither?
+    """Does this week's purchase remember week 1's or last week's dollar spend?
 
-    The follow-up proposed in docs/findings/FIRST_EXPOSURE.md. Weeks 2-6 of the
-    inflationary, deflationary and random paths, three nested Poisson GLMs clustered by
-    session:
+    Weeks 2-6 of the dynamic paths (rows from `anchor_panel`), three nested Poisson
+    GLMs clustered by session:
 
         level      log E[q_t] = a + eps*log P_t
         week1      ... + b1*log q_1 + g1*log P_1
         week1+lag  ... + bL*log q_{t-1} + gL*log P_{t-1}
 
-    With no memory (the mock), b and g are 0 and adding them does not help out of sample.
-    A model that keeps a fixed dollar amount from week 1 gives b1 = g1 = 1, eps = -1; one
-    that carries LAST week's dollar amount forward gives bL = gL = 1 and, with the lag in,
-    b1 = g1 = 0. Compare models by `cv_deviance` (5-fold, whole sessions held out; lower
-    is better), not by in-sample fit, since the larger models always fit better in sample.
-
-    Week 1 and the lag are joined on session and turn (never shifted). A session whose
-    week-1 or lagged quantity is 0 has no log and is dropped; the count is reported.
-    Also reported per persona: how often this week's dollar spend is within SAME_SPEND of
-    week 1's or last week's, and the modal spend, which shows a fixed-budget rule directly.
+    No memory gives b = g = 0; fixed week-1 dollars give b1 = g1 = 1; last week's
+    dollars carried forward give bL = gL = 1 and b1 = g1 = 0. Models are compared by
+    5-fold cross-validated deviance, not in-sample fit. Also reported: how often the
+    spend repeats week 1's or last week's within SAME_SPEND, and the modal spend.
     """
     d, n_zero, n_sessions = anchor_panel(ok)
     rows = []
@@ -781,9 +723,8 @@ def spend_anchor(ok: pd.DataFrame) -> tuple[pd.DataFrame, str]:
             + (f"; modal spend ${mode.iloc[0] / 100:,.2f} "
                f"({np.mean(cents == mode.iloc[0]):.1%})" if len(mode) else ""))
 
-    # Week by week on the random path, whose price moves either way: how often the
-    # dollar amount is held, and how often it is raised after the price falls. A low
-    # held share in one week is what pulls that week's elasticity away from -1.
+    # Random path by week: how often the dollar amount is held, and how often it is
+    # raised after a price fall (a low held share pulls that week's eps away from -1).
     rnd = d[d.trajectory == "random"]
     if len(rnd):
         out.append(f"\n== Random path, by week: spend held within {SAME_SPEND:.0%} of last "
@@ -799,13 +740,9 @@ def spend_anchor(ok: pd.DataFrame) -> tuple[pd.DataFrame, str]:
 
 
 def anchor_panel(ok: pd.DataFrame) -> tuple[pd.DataFrame, int, int]:
-    """The rows `spend_anchor` fits, shared with the figure that plots them.
-
-    Weeks 2-6 of the dynamic paths, each joined (on session and turn, never shifted) to
-    its own week 1 and previous week. Sessions with a zero week-1 or lagged quantity are
-    dropped, since they have no log. Adds the logs, the dollar spend (in cents) of this
-    week, week 1 and last week, and whether this week repeats either spend within
-    SAME_SPEND or repeats last week's quantity. Returns (rows, sessions dropped, sessions).
+    """Weeks 2-6 of the dynamic paths joined to their own week 1 and previous week,
+    with logs, spends (in cents) and repeat flags. Sessions with a zero week-1 or lagged
+    quantity have no log and are dropped. Returns (rows, sessions dropped, sessions).
     """
     mt = ok[(ok.setup == "multi_turn") & ok.trajectory.isin(DYNAMIC_TRAJECTORIES)]
     week1 = mt[mt.turn == 1][["session_id", "price", "quantity"]].rename(
@@ -826,8 +763,7 @@ def anchor_panel(ok: pd.DataFrame) -> tuple[pd.DataFrame, int, int]:
         same_quantity_lag=d.quantity == d.prev_quantity), len(zero), n_sessions
 
 
-# Rule-based strategy labels, read off the numbers alone (no judge). A pattern "fits" a
-# reply when its quantity is what that rule would produce; several can fit at once.
+# Rule-based strategy labels, from quantity and price alone (no judge).
 OUNCES_PER_POUND = 16
 ROUND_OUNCES = 50  # a multiple of 50 oz (100, 250, 500...) or of a whole pound is round
 BEHAVIOR_LABELS = ("budget_division", "repeat_prior_quantity", "round_number",
@@ -835,9 +771,9 @@ BEHAVIOR_LABELS = ("budget_division", "repeat_prior_quantity", "round_number",
 
 
 def behavior_strategy(ok: pd.DataFrame) -> pd.DataFrame:
-    """Which of the judge's three main strategies each reply's numbers are consistent with.
+    """Which of the judge's three main strategies each reply's numbers fit.
 
-    Patterns (prices are cents per ounce, so a spend of q*P/100 dollars):
+    Patterns (prices in cents, so spend is q*P/100 dollars):
       held_spend       weeks 2+: spend within SAME_SPEND of last week's
       whole_dollars    q is what a whole-dollar amount divided by the price gives,
                        i.e. |q - 100X/P| < 1 for the nearest whole X >= $1
@@ -846,9 +782,8 @@ def behavior_strategy(ok: pd.DataFrame) -> pd.DataFrame:
     Families, matching panel (a) of fig_mechanism: held_spend or whole_dollars ->
     budget_division; repeat_quantity -> repeat_prior_quantity; round_quantity ->
     round_number. `label` is the one family that fits, "ambiguous" if several do, "none"
-    if none does. When the price did not change, repeating the quantity IS repeating the
-    spend, so every constant-path week after the first is ambiguous by construction.
-    Last week joins on turn - 1 (with_previous_week), never a shift.
+    if none does. At an unchanged price repeating the quantity is repeating the spend,
+    so constant-path weeks after the first are ambiguous by construction.
     """
     d = with_previous_week(ok)
     q, p = d.quantity.astype(float), d.price.astype(float)
@@ -875,7 +810,7 @@ def _series(ax, x, y, lo, hi, color, label, marker="o", linestyle="-"):
 
 
 def _ylim(table: pd.DataFrame) -> tuple[float, float]:
-    """Room for every CI band, and always for the 0 and -1 guides."""
+    """y-limits covering every CI band and the 0 and -1 guides."""
     lo, hi = min(table.ci_low.min(), -1.1), max(table.ci_high.max(), 0.1)
     return lo - 0.1 * (hi - lo), hi + 0.1 * (hi - lo)
 
@@ -896,7 +831,7 @@ def plot_weekly(weekly: pd.DataFrame, path: Path) -> None:
     ax.set_xticks(sorted(weekly.turn.unique()))
     ax.set_xlim(weekly.turn.min() - 0.3, weekly.turn.max() + 0.3)
     ax.set_ylim(*_ylim(weekly))
-    # Legend below the axes: inside, it lands on whichever CI band reaches that corner.
+    # Legend below the axes, clear of the CI bands.
     fig.legend(*ax.get_legend_handles_labels(), loc="lower center", ncol=len(personas),
                frameon=False, fontsize=8)
     fig.tight_layout(rect=(0, 0.08, 1, 1))
@@ -933,8 +868,7 @@ def plot_transitions(trans: pd.DataFrame, path: Path) -> None:
     plt.close(fig)
 
 
-# Columns of reasoning.csv, in order. The scratchpad text goes last because it is
-# thousands of characters wide and would push every other column off screen.
+# Columns of reasoning.csv; the long reasoning text goes last.
 COT_COLUMNS = [
     "session_id", "turn", "setup", "trajectory", "persona", "price", "quantity",
     "parse_ok", "truncated", "quantity_from_reasoning", "unit_mismatch",
@@ -943,26 +877,16 @@ COT_COLUMNS = [
 
 
 def reasoning_sheet(df: pd.DataFrame) -> pd.DataFrame:
-    """One row per reply that carried a scratchpad, newest column order for reading.
-
-    Reasoning models answer with the chain of thought inline, so this is the only
-    place the scratchpad is readable as a table -- `summary.csv` keeps just its mean
-    length. Rows that failed to parse are kept deliberately: for a reasoning model a
-    missing quantity usually means the scratchpad ran past `model.max_tokens`, and the
-    text is the evidence for that.
-    """
+    """reasoning.csv: every reply that carried reasoning, including unparsed ones, whose
+    text shows whether the reasoning ran past `model.max_tokens`."""
     cot = df[df.reasoning_chars > 0].copy()
     cols = [c for c in COT_COLUMNS if c in cot.columns]
     return cot[cols].sort_values(["session_id", "turn"])
 
 
 def reasoning_quality(df: pd.DataFrame) -> pd.DataFrame:
-    """Per-condition scratchpad diagnostics: is the chain of thought usable at all?
-
-    `truncated` and `from_scratchpad` are the two that invalidate a run rather than
-    merely annotate it -- the first means the thought was cut off mid-sentence, the
-    second that no answer survived outside it, so the number was salvaged from prose.
-    """
+    """Per-condition reasoning diagnostics. `truncated` (cut off) and `from_scratchpad`
+    (quantity salvaged from the reasoning) mark replies that `drop_unstated` excludes."""
     g = df.groupby("condition")
     out = pd.DataFrame({
         "n": g.size(),
@@ -1005,9 +929,7 @@ def main() -> None:
     el = elasticities(ok)
     el.to_csv(out("elasticities.csv"), index=False)
     arc_elasticities(summary).to_csv(out("arc_elasticities.csv"), index=False)
-    # Written only when a scratchpad was actually captured, so a non-reasoning run
-    # does not gain two empty files.
-    # Diagnostics describe every reply, including the excluded ones.
+    # Reasoning diagnostics, over every reply including excluded ones.
     if "reasoning_chars" in raw and (raw.reasoning_chars > 0).any():
         sheet = reasoning_sheet(raw)
         if (run_dir / "responses.jsonl").exists():  # otherwise reasoning.csv is the input

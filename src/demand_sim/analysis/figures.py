@@ -1,11 +1,10 @@
-"""Every cross-run figure: the paper's six and the three robustness figures.
+"""Every cross-run figure and table.
 
     python -m demand_sim.analysis.figures            # -> results/figures/
     python -m demand_sim.analysis.figures <out_dir>
 
-One function per figure. They read each run's analyze.py and judge outputs, plus
-row-level replies (responses.jsonl, or reasoning.csv where the raw file is not
-committed) with the same exclusions as the fits. results/figures/README.md maps each
+One function per output. Each reads the runs' analyze.py and judge outputs, or their
+replies with the same exclusions as the fits. results/figures/README.md maps each
 file to its function.
 """
 from __future__ import annotations
@@ -36,7 +35,7 @@ from .style import (FIGURE_RC, PERSONAS, label_axes, panel_title,
 
 RESULTS = Path(__file__).resolve().parents[3] / "results"
 
-# The two figure families were drawn with different base styles; each keeps its own.
+# Base styles of the paper and robustness figure families.
 PAPER_RC = FIGURE_RC
 ROBUSTNESS_RC = {"font.size": 9, "font.family": "sans-serif", "axes.edgecolor": MUTED,
                  "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": INK}
@@ -45,9 +44,8 @@ PCOL, TCOL, TMARK, TLS = (PERSONA_COLORS, TRAJECTORY_COLORS, TRAJECTORY_MARKERS,
                           TRAJECTORY_LINESTYLES)
 TRAJ = list(TRAJECTORIES)
 
-# Every figure lists the arms top to bottom in results/runs.yaml order (a test enforces
-# its rule: GPT first, Qwen3 by size, reasoning before no reasoning within a model),
-# with a divider wherever the model changes.
+# Arms are listed top to bottom in results/runs.yaml order, with a divider wherever
+# the model changes.
 ARMS = load_runs(RESULTS)
 LABELS = [f"{r.label} (lead)" if r.role == "lead" else r.label for r in ARMS]
 LEAD_RUN = next(r for r in ARMS if r.role == "lead")
@@ -64,6 +62,20 @@ def arm_style(run, runs):
     return dict(color=FAMILY_COLORS[family(run)], marker=ARM_MARKERS[runs.index(run)])
 
 
+def arm_ticks(ax, ys):
+    """Arm names as y tick labels, muted for arms without reasoning."""
+    ax.set_yticks(ys, LABELS)
+    for lbl, run in zip(ax.get_yticklabels(), ARMS):
+        lbl.set_color(INK if run.reasoning != "none" else MUTED)
+
+
+def arm_rules(ax, ys):
+    """Dividers between models and a band behind the lead arm."""
+    for yb in [ys[k - 1] - 0.5 for k in DIVIDERS]:
+        ax.axhline(yb, color=GRID, linewidth=0.8)
+    ax.axhspan(ys[0] - 0.5, ys[0] + 0.5, color=GRID, alpha=0.45, zorder=0, linewidth=0)
+
+
 PANELS = [
     ("multi_turn/random", "low", "Multi-turn, random prices\nlow income"),
     ("multi_turn/random", "high", "Multi-turn, random prices\nhigh income"),
@@ -75,6 +87,7 @@ GAP = 0.8  # extra vertical space between the Qwen block and the OpenAI block
 
 # ------------------------------------------------------------------ shared helpers
 def mean_ci(v):
+    """Mean and its normal 95% interval."""
     v = np.asarray(v, float)
     m, se = v.mean(), v.std(ddof=1) / np.sqrt(len(v))
     return m, m - 1.96 * se, m + 1.96 * se
@@ -99,6 +112,7 @@ def judged(run):
 
 
 def lead_multi_turn():
+    """The lead run's multi-turn replies, after the analysis exclusions."""
     lead, _ = drop_unstated(load(LEAD))
     ok = lead[lead.parse_ok & lead.quantity.notna()]
     return ok[ok.setup == "multi_turn"].copy()
@@ -106,7 +120,7 @@ def lead_multi_turn():
 
 def h2(run):
     """Deflationary-vs-inflationary (coef, se, p) per persona, from the run's tests.txt."""
-    txt = (output(run.path, "tests.txt")).read_text(encoding="utf8")
+    txt = output(run.path, "tests.txt").read_text(encoding="utf8")
     out = {}
     for sec in re.split(r"\n(?===)", txt):
         if sec.strip().startswith("== H2"):
@@ -248,12 +262,8 @@ def fig_path_premium(out: Path, vertical: bool = False):
     ax.set_xscale("log")
     ax.set_xticks([0.5, 1, 2, 4, 8, 16], ["0.5×", "1×", "2×", "4×", "8×", "16×"])
     ax.xaxis.set_minor_formatter(mt.NullFormatter())
-    ax.set_yticks(ys, LABELS)
-    for lbl, run in zip(ax.get_yticklabels(), ARMS):
-        lbl.set_color(INK if run.reasoning != "none" else MUTED)
-    for yb in [ys[k - 1] - 0.5 for k in DIVIDERS]:
-        ax.axhline(yb, color=GRID, linewidth=0.8)
-    ax.axhspan(ys[0] - 0.5, ys[0] + 0.5, color=GRID, alpha=0.45, zorder=0, linewidth=0)
+    arm_ticks(ax, ys)
+    arm_rules(ax, ys)
     label_axes(ax, "deflationary ÷ inflationary quantity at the same price (log)", "", grid="x")
     if vertical:
         ax.set_ylim(ys[-1] - 0.6, ys[0] + 0.6)
@@ -387,16 +397,12 @@ def fig_path_premium_parts(out: Path):
                     markeredgecolor="white", markeredgewidth=0.9, zorder=3)
         ax.axvline(0, color=MUTED, linewidth=0.9, zorder=1)
         ax.axvline(start_gap, color=MUTED, linewidth=0.9, ls=(0, (4, 3)), zorder=1)
-        for yb in [ys[k - 1] - 0.5 for k in DIVIDERS]:
-            ax.axhline(yb, color=GRID, linewidth=0.8)
-        ax.axhspan(ys[0] - 0.5, ys[0] + 0.5, color=GRID, alpha=0.45, zorder=0, linewidth=0)
+        arm_rules(ax, ys)
         ticks = [0.25, 0.5, 1, 2, 4, 8, 16]
         ax.set_xticks(np.log(ticks), [f"{t:g}×" for t in ticks])
         label_axes(ax, "deflationary ÷ inflationary (log)", "", grid="x")
         ax.set_title(f"{persona} income", fontsize=9, color=INK, loc="left")
-    axes[0].set_yticks(ys, LABELS)
-    for lbl, run in zip(axes[0].get_yticklabels(), ARMS):
-        lbl.set_color(INK if run.reasoning != "none" else MUTED)
+    arm_ticks(axes[0], ys)
     axes[0].set_ylim(ys[-1] - 0.6, ys[0] + 0.6)
     lo, hi = min(parts.week1.min(), parts.total.min()), max(parts.week1.max(), parts.total.max())
     axes[0].set_xlim(min(lo, np.log(0.25)) - 0.15, max(hi, np.log(16)) + 0.15)
@@ -429,10 +435,8 @@ def last_price(run):
 
 def fig_last_price(out: Path):
     """Does last week's price move this week's quantity? Every arm, random path.
-
-    Companion to fig_path_premium: a path premium with a near-zero coefficient here
-    is not a reaction to the previous price. fig_spend_memory shows what is carried
-    over instead: last week's dollar spend."""
+    A path premium with a near-zero coefficient here is not a reaction to the previous
+    price."""
     fig, ax = plt.subplots(figsize=(6.2, 3.9))
     ys = np.arange(len(ARMS))[::-1].astype(float)
     for k, run in enumerate(ARMS):
@@ -449,12 +453,8 @@ def fig_last_price(out: Path):
                     label=f"{persona} income" if k == 0 else None)
     ax.axvline(0, color=MUTED, linewidth=0.9)
     ax.set_xlim(-2.6, 1.0)
-    ax.set_yticks(ys, LABELS)
-    for lbl, run in zip(ax.get_yticklabels(), ARMS):
-        lbl.set_color(INK if run.reasoning != "none" else MUTED)
-    for yb in [ys[k - 1] - 0.5 for k in DIVIDERS]:
-        ax.axhline(yb, color=GRID, linewidth=0.8)
-    ax.axhspan(ys[0] - 0.5, ys[0] + 0.5, color=GRID, alpha=0.45, zorder=0, linewidth=0)
+    arm_ticks(ax, ys)
+    arm_rules(ax, ys)
     label_axes(ax, "coefficient on log(last week's price), this week's price held fixed",
                "", grid="x")
     ax.legend(frameon=False, fontsize=8, loc="lower left")
@@ -465,10 +465,8 @@ NEAR_SPEND = 0.25  # the looser "kept roughly the same budget" band in fig_spend
 
 
 def _no_memory_share(g: pd.DataFrame, tol: float) -> float:
-    """Share of rows whose spend is within `tol` of ANOTHER chat's last-week spend, over
-    every other chat in the same persona, path and week (so the same price history on
-    the monotone paths). What a model with no memory of its own spending would score;
-    exact, so no random draw."""
+    """No-memory baseline: share of (row, other chat) pairs in the same persona, path
+    and week whose spend is within `tol` of the other chat's last-week spend."""
     s, lag = g.spend.to_numpy(float), g.spend_lag.to_numpy(float)
     if len(s) < 2:
         return np.nan
@@ -518,8 +516,7 @@ def fig_spend_memory(out: Path):
     weeks buying exactly last week's quantity."""
     personas = ExperimentConfig.from_yaml(LEAD_RUN.config).personas
     budget = {p: personas[p].budget for p in ("low", "high")}
-    # Arms whose replies are not in the repo are left out (named in a footnote); the
-    # rest keep runs.yaml order.
+    # Arms whose replies are absent are left out and named in a footnote.
     data = {run.dir: spend_memory(run, budget) for run in ARMS}
     arms = [r for r in ARMS if data[r.dir] is not None]
     missing = [r.label for r in ARMS if data[r.dir] is None]
@@ -599,7 +596,7 @@ def fig_persona(out: Path, vertical: bool = False):
                         alpha=0.85, zorder=2, label=f"{persona} income" if k == 0 else None)
                 ax.plot([max(r.ci_low, xlo), min(r.ci_high, xhi)], [yk] * 2, color=INK,
                         linewidth=0.9, zorder=3)
-                # A CI (or estimate) past the panel edge is marked, never silently cut.
+                # A CI past the panel edge is marked with its value.
                 for bound, edge, mark, ha in [(r.ci_low, xlo, "<", "left"),
                                               (r.ci_high, xhi, ">", "right")]:
                     if (bound < edge) if mark == "<" else (bound > edge):
@@ -663,12 +660,17 @@ def fig_transition(out: Path):
     save(fig, out, "transition")
 
 
+STRATEGY_NAMES = {"budget_division": "dollar amount ÷ price",
+                  "repeat_prior_quantity": "repeat prior quantity",
+                  "round_number": "round number"}
+CONDITION_ORDER = ["single-turn", "random", "inflationary", "deflationary", "constant"]
 MECHANISM_CONDITIONS = {"single": "single_turn", "random": "multi_turn/random",
                         "inflationary": "multi_turn/inflationary",
                         "deflationary": "multi_turn/deflationary"}
 
 
 def target_slope(d):
+    """Slope of log stated spending target on log price."""
     x, y = np.log(d.price.to_numpy(float)), np.log(d.spend_target_usd.to_numpy(float))
     return np.polyfit(x, y, 1)[0]
 
@@ -683,15 +685,11 @@ def fig_mechanism(out: Path):
     j = judged(LEAD_RUN)
     j = j[j.judge_parse_ok == True]
     j["cond"] = np.where(j.setup == "single_turn", "single-turn", j.trajectory)
-    # The judge files most held spends under budget_division (it misses ~85% of them on the
-    # moving paths; JUDGE_FINDINGS_gpt5mini.md §3), so the two labels are shown as one
-    # family. How often the amount is last week's comes from analyze.spend_anchor instead.
+    # The judge files most held spends under budget_division, so the two labels are shown
+    # as one family; analyze.spend_anchor counts held spends exactly.
     j["primary_strategy"] = j.primary_strategy.replace("repeat_prior_spend", "budget_division")
-    order = ["single-turn", "random", "inflationary", "deflationary", "constant"]
-    strat = [(key, label, STRATEGY_COLORS[key]) for key, label in [
-        ("budget_division", "dollar amount ÷ price"),
-        ("repeat_prior_quantity", "repeat prior quantity"),
-        ("round_number", "round number")]]
+    order = CONDITION_ORDER
+    strat = [(key, label, STRATEGY_COLORS[key]) for key, label in STRATEGY_NAMES.items()]
     share = pd.crosstab(j.cond, j.primary_strategy, normalize="index").reindex(order)
     left = np.zeros(len(order))
     yy = np.arange(len(order))[::-1]
@@ -751,10 +749,6 @@ def fig_mechanism(out: Path):
     print(points[(points.eps <= lim[0]) | (points.eps >= lim[1])].round(2).to_string())
 
 
-STRATEGY_NAMES = {"budget_division": "dollar amount ÷ price",
-                  "repeat_prior_quantity": "repeat prior quantity",
-                  "round_number": "round number"}
-CONDITION_ORDER = ["single-turn", "random", "inflationary", "deflationary", "constant"]
 AMBIGUOUS_HATCH = dict(facecolor="white", edgecolor=MUTED, hatch="////", linewidth=0)
 
 
@@ -793,7 +787,7 @@ def fig_strategy_check(out: Path):
     rules = behavior_strategy(ok)
     j = judged(LEAD_RUN)
     j = j[j.judge_parse_ok == True]
-    # Same merge as fig_mechanism: the judge files most held spends as budget_division.
+    # Same merge as fig_mechanism.
     j["judge"] = j.primary_strategy.replace("repeat_prior_spend", "budget_division")
     j.loc[~j.judge.isin(list(STRATEGY_NAMES)), "judge"] = "other"
     d = j[["session_id", "turn", "judge"]].merge(
@@ -821,7 +815,7 @@ def fig_strategy_check(out: Path):
     cols = list(BEHAVIOR_LABELS)
     counts = pd.crosstab(d.judge, d.label).reindex(index=rows, columns=cols, fill_value=0)
     pct = counts.div(counts.sum(axis=1).replace(0, np.nan), axis=0) * 100
-    # Gray, not indigo: indigo means "strategy" in every figure, and here color is a share.
+    # Gray, since indigo means "strategy" and here color is a share.
     cmap = matplotlib.colors.LinearSegmentedColormap.from_list("share", ["white", MUTED])
     ax.imshow(pct.fillna(0).to_numpy(), cmap=cmap, vmin=0, vmax=100, aspect="auto")
     for r in range(len(rows)):
@@ -918,7 +912,7 @@ def robustness_elasticity(out: Path):
     fig.tight_layout(rect=(0, 0.08, 1, 1))
     save(fig, out, "robustness_elasticity", dpi=200)
 
-    # The same numbers as a table, for the text and for readers who can't use the figure.
+    # The same numbers as a table.
     tab = df[df.apply(lambda r: (r.condition, r.persona) in {(c, p) for c, p, _ in PANELS}, axis=1)]
     tab = tab.assign(cell=tab.apply(
         lambda r: f"{r.elasticity:+.2f} [{r.ci_low:+.2f}, {r.ci_high:+.2f}]", axis=1))
@@ -928,6 +922,7 @@ def robustness_elasticity(out: Path):
 
 
 def median_spend(run, trajectory: str = "random") -> pd.DataFrame:
+    """Median dollar spend per persona and price on one multi-turn path."""
     r, _ = drop_unstated(load(run.path))
     r = r[(r.setup == "multi_turn") & (r.trajectory == trajectory) & r.quantity.notna()]
     r = r.assign(spend=r.quantity * r.price / 100.0)
@@ -1045,9 +1040,8 @@ def weekly_elasticity_thinking(out: Path, persona: str = "low"):
 
 
 # ------------------------------------------------------------------ product sweep (appendix)
-# configs/products/<name>.yaml -> results/products/<name>/: qwen3-8b-direct, single-turn,
-# asked about other products. Grouped by the reason a product was expected to make a
-# worse test good than rice, in the order the appendix lists them.
+# configs/products/<name>.yaml -> results/products/<name>/: Qwen3-8B without thinking,
+# single-turn, asked about other products. Grouped as in the appendix.
 PRODUCT_GROUPS = [
     ("divisible staple", ["rice", "dried-beans", "flour", "potatoes"]),
     ("perishable", ["strawberries", "apples", "milk"]),
@@ -1067,8 +1061,8 @@ def product_runs(root: Path = PRODUCTS_DIR) -> list[tuple[str, str, Path]]:
 
 
 def product_table(out: Path, root: Path = PRODUCTS_DIR) -> pd.DataFrame:
-    """Not a figure: products.csv, one row per product x persona, with what decides
-    whether a product makes a good test good.
+    """products.csv: one row per product x persona, with the criteria for a usable
+    test product.
 
     eps, ci_low, ci_high   single-turn elasticity (the run's elasticities.csv)
     parse_rate             replies with a usable quantity

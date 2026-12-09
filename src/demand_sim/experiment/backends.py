@@ -20,9 +20,8 @@ from .prompts import _unit_re
 
 Message = dict[str, str]
 
-# Synthetic consumer used by MockBackend: quantity bought at the reference price,
-# and the constant elasticity each persona responds with. Deliberately far apart so
-# analyze.py recovering them is a real test, not realistic rice demand.
+# MockBackend's synthetic consumer: quantity at the reference price and constant
+# elasticity per persona, far apart so that recovering them is a meaningful test.
 MOCK_REF_QUANTITY = {"low": 32.0, "high": 80.0}
 MOCK_ELASTICITY = {"low": -2.0, "high": -0.5}
 
@@ -70,9 +69,8 @@ class VLLMBackend(Backend):
     def generate(self, conversations, seeds):
         from vllm import SamplingParams
 
-        # top_k/min_p are passed ONLY when configured. vLLM's own "disabled" values
-        # differ by version (top_k has been both 0 and -1), so sending None or a
-        # guessed sentinel is how a run silently gets sampling it never asked for.
+        # top_k/min_p are sent only when configured: vLLM's "disabled" value differs
+        # across versions (top_k has been both 0 and -1).
         truncation = {k: v for k, v in (("top_k", self.cfg.top_k),
                                         ("min_p", self.cfg.min_p)) if v is not None}
         params = [

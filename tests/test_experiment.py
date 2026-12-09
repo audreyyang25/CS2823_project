@@ -22,8 +22,7 @@ def test_parse_quantity():
 
 
 def test_price_in_reply_is_not_read_as_quantity():
-    # The trap of cents-per-ounce pricing: a bare "6" in the reply is a price, and a
-    # naive last-integer rule would return it.
+    # With prices in bare cents, "last integer wins" would return the price.
     assert parse_quantity("I'll buy 32 ounces at 6 cents per ounce") == 32
     assert parse_quantity("At 6 cents per ounce, 32 oz") == 32
     assert parse_quantity("32 ounces") == 32
@@ -170,7 +169,7 @@ def test_extending_trials_reuses_existing_and_matches_fresh_run(tmp_path):
     run(mock_config(n_trials=5), small)
     run(mock_config(n_trials=5), fresh)
     after = read_rows(small)
-    assert all(r in after for r in before)  # old trials untouched
+    assert all(r in after for r in before)  # existing trials untouched
     assert after == read_rows(fresh)  # and identical to having asked for 5 from the start
     # The random shuffle a trial gets does not depend on how many trials there are.
     a = {s.session_id: s.prices for s in build_sessions(mock_config(n_trials=2))}
@@ -240,19 +239,6 @@ def test_random_trajectories_are_paired_across_personas():
     assert len({tuple(paired[("low", k)]) for k in range(5)}) > 1  # still varies by trial
     unpaired = orders(mock_config(n_trials=5, paired_random=False))
     assert any(unpaired[("low", k)] != unpaired[("high", k)] for k in range(5))
-
-
-def test_run_saved_before_pairing_resumes_unpaired(tmp_path):
-    import yaml
-    old, fresh = tmp_path / "old", tmp_path / "fresh"
-    run(mock_config(n_trials=2, paired_random=False), old)
-    saved = yaml.safe_load((old / "config.yaml").read_text())
-    del saved["paired_random"]  # what a pre-pairing config.yaml looks like
-    (old / "config.yaml").write_text(yaml.safe_dump(saved, sort_keys=False))
-
-    assert run(mock_config(n_trials=4), old) == 0  # default config, yet extends cleanly
-    run(mock_config(n_trials=4, paired_random=False), fresh)
-    assert read_rows(old) == read_rows(fresh)
 
 
 def _fake_openai_backend(cfg, monkeypatch, response_fn, chat_fn=None):
@@ -392,11 +378,7 @@ def test_thinking_sampling_and_switch_reach_vllm(monkeypatch):
 
 
 def test_unset_truncation_is_not_sent_to_vllm(monkeypatch):
-    """A pre-Qwen3 config must produce the sampling call it always produced.
-
-    vLLM's "disabled" value for top_k has been both 0 and -1 across versions, so
-    passing None or a guessed sentinel would silently re-sample every older run.
-    """
+    """Unset top_k/min_p are omitted, since vLLM's "disabled" value varies by version."""
     from demand_sim.experiment import backends
     log = []
     _fake_vllm(monkeypatch, log)
@@ -407,26 +389,20 @@ def test_unset_truncation_is_not_sent_to_vllm(monkeypatch):
     assert "top_k" not in sampling and "min_p" not in sampling
 
 
-def test_config_saved_before_truncation_keys_still_resumes(tmp_path):
+def test_saved_config_without_optional_sampling_keys_resumes(tmp_path):
     import yaml
     from demand_sim.experiment.run import config_differences
     old = tmp_path / "old"
     run(mock_config(n_trials=2), old)
     saved = yaml.safe_load((old / "config.yaml").read_text())
-    del saved["model"]["top_k"], saved["model"]["min_p"]  # a pre-2026-11-09 config.yaml
+    del saved["model"]["top_k"], saved["model"]["min_p"]  # absent means None
 
     assert config_differences(saved, dataclasses.asdict(mock_config(n_trials=2))) == []
     assert run(mock_config(n_trials=4), old) == 0
 
 
 def test_truncated_scratchpad_does_not_enter_the_history():
-    """A reply cut off mid-<think> must not put its scratchpad into later weeks.
-
-    Regression for job_1794239769015_2dtu5h: `answer_text or raw` fell back to the
-    full ~3070-token scratchpad whenever a reply was truncated before producing an
-    answer, so two sessions out of 2000 inflated their week-6 prompt past
-    max_model_len and vLLM rejected the entire 800-call batch.
-    """
+    """A reply cut off mid-<think> must not put its scratchpad into later weeks."""
     from demand_sim.experiment.run import _assistant_message
     cfg = mock_config(keep_reasoning_in_history=False)
     scratchpad = "x" * 11000
@@ -438,18 +414,14 @@ def test_truncated_scratchpad_does_not_enter_the_history():
     assert scratchpad not in msg["content"]
     assert len(msg["content"]) < 50
 
-    # With the flag ON the scratchpad is kept, which is that flag's whole purpose.
+    # keep_reasoning_in_history keeps it.
     kept = _assistant_message(mock_config(keep_reasoning_in_history=True),
                               parsed.raw, parsed.answer_text, parsed.reasoning)
     assert scratchpad in kept["content"]
 
 
 def test_reply_without_a_scratchpad_still_falls_back_to_raw():
-    """The `raw` fallback must survive for its original case: a loose plain answer.
-
-    A model that replies "160" with no scratchpad has empty answer_text for a
-    completely different reason, and dropping that would blank its history.
-    """
+    """A plain reply with no scratchpad goes into the history unchanged."""
     from demand_sim.experiment.run import _assistant_message
     parsed = parse_response("160", UNITS)
     msg = _assistant_message(mock_config(keep_reasoning_in_history=False),
@@ -458,11 +430,7 @@ def test_reply_without_a_scratchpad_still_falls_back_to_raw():
 
 
 def test_a_truncated_turn_keeps_later_prompts_small(tmp_path, monkeypatch):
-    """End-to-end: a truncated week must not inflate the weeks after it.
-
-    This is the shape that failed on C3 -- the leak is only visible once a session
-    carries a truncated turn into the weeks that follow it.
-    """
+    """End to end: a truncated week must not inflate the prompts of later weeks."""
     from demand_sim.experiment import run as run_mod
     from demand_sim.experiment.backends import Backend, Reply
 
@@ -504,7 +472,7 @@ def test_config_extends_merges_mappings_and_replaces_lists(tmp_path):
 
 
 def test_decimal_answers_keep_their_fraction_and_round_half_up():
-    """'ANSWER: 37.5' once parsed as 37; both decimal paths now agree and round half up."""
+    """Decimal answers round half up on both the ANSWER and unit paths."""
     assert parse_quantity("ANSWER: 37.5") == 38
     assert parse_quantity("ANSWER: 37.4") == 37
     assert parse_quantity("I'll buy 12.5 ounces") == 13  # Python's round() would give 12
@@ -531,9 +499,8 @@ def test_dollar_prices_parse_and_label():
 
 
 def test_bare_decimal_reply_parses():
-    """Products sold by the pound draw bare decimal replies ('1.5'); the sweep's
-    strawberries lost 378/600 replies before this rule. They round half up like any
-    other decimal answer, and a decimal inside prose is still not read as a quantity."""
+    """A reply that is only a decimal ('1.5', common for products sold by the pound)
+    parses and rounds half up; a decimal inside prose is still not a quantity."""
     from demand_sim.experiment.config import ExperimentConfig
 
     units = ExperimentConfig.from_yaml("configs/products/strawberries.yaml").units

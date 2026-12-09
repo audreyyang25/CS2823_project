@@ -8,17 +8,13 @@ cd "$(dirname "$0")"
 # What to judge. C3 cannot pass environment variables into a job, so these live here;
 # the RUN/JUDGE/LIMIT/MAX_TOKENS overrides below are for local runs.
 #
-# Runs to judge, as staged under c3_judge/<run>/. Several per job saves re-uploading
-# and re-queueing; each costs only a judge reload (~100 s). Only runs with reasoning
-# can be judged: the -direct arms have none, so every row would be skipped.
+# Runs to judge, as staged under c3_judge/<run>/. Only runs with reasoning can be judged.
 ACTIVE_RUN="gpt-5-mini-think-low gpt-4o-mini-cot qwen3-4b-think qwen3-8b-think qwen3-14b-think"
-# An ungated mirror of meta-llama/Llama-3.1-8B-Instruct (identical shards), so no
-# HF_TOKEN has to be uploaded. 70B models do not fit the 80 GB single-GPU ceiling.
+# An ungated mirror of meta-llama/Llama-3.1-8B-Instruct (identical shards).
 ACTIVE_JUDGE="NousResearch/Meta-Llama-3.1-8B-Instruct"
 # Rows per run, or empty for all. Start at 200 to check the judge's parse rate first.
 ACTIVE_LIMIT=""
-# The judge's output cap. At judge.py's default of 400, every truncated judgement failed
-# to parse; 900 fixed that without changing the prompt.
+# The judge's output cap; at 400 tokens long judgements are truncated and fail to parse.
 ACTIVE_MAX_TOKENS="900"
 
 # The input travels up with the repo, because .c3ignore excludes results/:
@@ -48,10 +44,8 @@ done
 if [[ -f .env ]]; then set -a; source .env; set +a; fi
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
 
-# The Python that has vLLM. C3 disabled `python:` environments on 2026-11-24 (409
-# PYTHON_DISABLED), so a `docker:` job starts from a stock image and installs the locked
-# c3env here; nextgen jobs reach PyPI and GitHub (probed the same day). When python:
-# mode or an image with vLLM provides it, python3 already imports vllm and this is skipped.
+# The Python that has vLLM: a stock image lacks it, so install the locked c3env in-job
+# (same block as run.sh). Skipped when python3 already imports vllm.
 PY=python3
 if ! python3 -c "import vllm" 2>/dev/null; then
   echo "--- installing c3env (uv.lock) in-job ---"
@@ -67,9 +61,8 @@ nvidia-smi || true
 # artifacts dir, the only directory C3 collects.
 ARM=0
 for RUN in $RUNS; do
-  # A job once died silently while loading the third judge, right after the previous
-  # engine shut down; vLLM's engine is a subprocess, so its GPU memory may not be
-  # free yet. Waiting between runs is the cheap mitigation.
+  # vLLM's engine is a subprocess whose GPU memory may not be freed immediately on
+  # shutdown; wait before loading the next judge.
   if (( ARM++ )); then
     echo "--- draining GPU before the next run ---"
     sleep 45

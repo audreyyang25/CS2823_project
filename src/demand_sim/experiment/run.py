@@ -137,10 +137,10 @@ def _assistant_message(cfg: ExperimentConfig, raw: str, answer_text: str,
                        reasoning: str = "") -> Message:
     """The assistant turn later weeks will see: by default the answer without reasoning.
 
-    A reply cut off mid-reasoning has no answer text. It contributes an empty message,
-    never its scratchpad (which can push a later prompt past max_model_len, and vLLM
-    then rejects the whole turn's batch) and never a number salvaged from it, which the
-    model did not state. `raw` stands in only for a reply that had no reasoning at all.
+    A reply cut off mid-reasoning has no answer text and contributes an empty message:
+    never its scratchpad, which can push a later prompt past max_model_len (vLLM then
+    rejects the whole batch), nor a number salvaged from it, which the model did not
+    state. `raw` stands in only for a reply with no reasoning at all.
     """
     if cfg.keep_reasoning_in_history:
         return {"role": "assistant", "content": raw}
@@ -248,7 +248,7 @@ def _restore(cfg: ExperimentConfig, sessions: list[Session], rows: list[dict]) -
             if r["price"] != s.prices[t]:
                 raise RuntimeError(
                     f"{sid} turn {t + 1} was run at price {r['price']} but this grid has "
-                    f"{s.prices[t]} (made by an older version?); use a fresh --out directory")
+                    f"{s.prices[t]}; use a fresh --out directory")
             s.messages.append(_user_message(cfg, s, t))
             s.messages.append(_assistant_message(cfg, r["raw_response"], r["answer_text"],
                                                  r.get("reasoning") or ""))
@@ -281,12 +281,6 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> int:
 
     if cfg_path.exists() and resp_path.exists():
         saved = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
-        if "paired_random" not in saved:
-            # Saved before pairing existed: keep it unpaired, or its saved random rows
-            # would fail the price check.
-            print("note: this run predates paired_random; continuing it unpaired")
-            saved["paired_random"] = False
-            cfg = dataclasses.replace(cfg, paired_random=False)
         diffs = config_differences(saved, dataclasses.asdict(cfg))
         if diffs:
             raise RuntimeError(
@@ -313,10 +307,9 @@ def run(cfg: ExperimentConfig, out_dir: Path) -> int:
     backend = make_backend(cfg) if n_done < n_calls else None
     n_failed = 0
 
-    # Turns are generated in lockstep: at turn t every session due for turn t is sent
-    # to the backend as one batch, so multi-turn histories are built sequentially
-    # while each turn still gets full GPU batching. Each reply is written and flushed
-    # as soon as it arrives, so an interruption loses only the calls in flight.
+    # Lockstep by turn: every session due for turn t goes to the backend as one batch,
+    # so histories build sequentially while each turn batches fully on the GPU. Each
+    # reply is flushed on arrival, so an interruption loses only the calls in flight.
     with open(resp_path, "a", encoding="utf-8") as f:
         for t in range(max_turns if backend else 0):
             # len(turns) == t: due for this turn. Sessions further ahead were restored

@@ -104,9 +104,8 @@ python -m demand_sim.analysis.analyze results/gpt-5-mini-think-low
 
 ### Qwen3 arms (vLLM on a C3 GPU)
 
-C3 runs batch jobs, not an API: `run.sh` loads each model with vLLM inside the job.
-Read `.claude/skills/c3/SKILL.md` before deploying; it records C3 behaviour that is not in
-its docs.
+C3 runs batch jobs, not an API: `run.sh` loads each model with vLLM inside the job
+(`docs/METHODS.md` §1 describes the environment).
 
 1. In `run.sh`, set `ACTIVE_CONFIGS` to the configs for this job. C3 cannot pass
    environment variables into a job, so this edit is the only way to choose. A thinking
@@ -123,9 +122,8 @@ the next job of that config resume from it.
 ### The product sweep (appendix)
 
 Qwen3-8B with thinking off, asked about 12 products instead of rice, single-turn
-(`configs/README.md`, "The product sweep"). It is one C3 job, about an hour. Run the
-smoke configs first. In `run.sh`, `ACTIVE_CONFIGS` selects them, and the full sweep is
-the commented line below it. Copy each pulled `<job-id>/artifacts/products/<product>/`
+(`configs/README.md`, "The product sweep"). It is one C3 job, about an hour; `run.sh` lists
+`ACTIVE_CONFIGS` lines for its smoke configs and for the full sweep. Copy each pulled `<job-id>/artifacts/products/<product>/`
 to `results/products/<product>/`, then:
 
 ```bash

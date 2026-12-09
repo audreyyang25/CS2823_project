@@ -1,7 +1,4 @@
-"""Summarise a pulled judgements.jsonl. Separate from judge.py so it needs no GPU.
-
-A C3 judge job writes the labels and stops there: `c3env` carries vLLM but not pandas,
-and aggregating 6000 rows does not need an 80 GB card. Run this on the pulled directory.
+"""Write judge_report.txt and judgements.csv from a run's judgements.jsonl (no GPU needed).
 
     python -m demand_sim.judging.judge_report results/gpt-4o-mini-cot
 """
@@ -25,7 +22,7 @@ def main() -> None:
     import pandas as pd
 
     path = output(args.run_dir, "judgements.jsonl").with_name(args.in_name)
-    _, report = summarize(path, _excluded(args.run_dir))
+    report = summarize(path, _excluded(args.run_dir))
     output(args.run_dir, "judge_report.txt").write_text(report, encoding="utf-8")
     pd.read_json(path, lines=True).to_csv(output(args.run_dir, "judgements.csv"), index=False)
     print(report)

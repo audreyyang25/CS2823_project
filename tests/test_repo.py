@@ -101,9 +101,8 @@ def test_every_run_matches_its_manifest_config():
     saved_runs = {p.parent.name for p in (root / "results").glob("*/config.yaml")}
     configs = {p.stem for p in (root / "configs").glob("*.yaml")}
     assert saved_runs == listed == configs, (saved_runs, listed, configs)
-    # Tracked files, at any depth: a committed run outside the manifest (an old smoke
-    # folder, say) is caught, while ignored local smoke runs are not. The product sweep
-    # has its own test below.
+    # Tracked runs at any depth must be in the manifest (ignored smoke runs are not
+    # tracked); the product sweep has its own test below.
     tracked = subprocess.run(["git", "ls-files", "results/**/config.yaml"], cwd=root,
                              capture_output=True, text=True, check=True).stdout.split()
     tracked = [p for p in tracked if not p.startswith("results/products/")]

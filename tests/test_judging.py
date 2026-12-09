@@ -43,7 +43,7 @@ def test_judge_verification_checks_the_arithmetic():
     bad = verify({"price": 4, "quantity": 900}, {"spend_target_usd": 10.0})
     assert bad["spend_target_explains_quantity"] is False
 
-    # No target reported is "not applicable", NOT a failed check.
+    # No target reported is "not applicable", not a failed check.
     none = verify({"price": 4, "quantity": 250}, {"spend_target_usd": None})
     assert none["spend_target_explains_quantity"] is None
 
@@ -60,7 +60,7 @@ def test_judge_limit_samples_across_conditions_and_resumes(tmp_path):
     # A head(40) of a turn-ordered file would miss conditions; a sample must not.
     assert len({r["trajectory"] for r in first}) > 1
 
-    # Re-running the same limit is a no-op, and a larger limit NESTS the first sample.
+    # Re-running the same limit is a no-op, and a larger limit nests the first sample.
     judge_run(tmp_path, judge, limit=40)
     assert len([1 for _ in out.open()]) == 40
     judge_run(tmp_path, judge, limit=80)
@@ -84,7 +84,7 @@ def test_judge_skips_replies_with_no_reasoning(tmp_path):
 
 
 def test_judge_unwraps_a_reply_object(tmp_path):
-    """Backends yield Reply, not str. The mock judge returns str, so this is the guard."""
+    """Backends may return Reply objects as well as str."""
     from demand_sim.experiment.backends import Backend, Reply
     from demand_sim.judging.judge import judge_run
     import demand_sim.judging.judge as judge_mod
@@ -124,7 +124,7 @@ def test_judge_report_leaves_out_excluded_replies(tmp_path):
     path = tmp_path / "judgements.jsonl"
     lines = [record("a", 100, "budget_division"), record("b", 50, "arbitrary")]
     path.write_text("".join(json.dumps(r) + "\n" for r in lines))
-    _, report = summarize(path, exclude={("b", 1)})
+    report = summarize(path, exclude={("b", 1)})
     assert report.startswith("1 of 2 judgements excluded")
     assert "arbitrary" not in report
     assert "single-turn, by persona" not in report  # no single-turn replies judged

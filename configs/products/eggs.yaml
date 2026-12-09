@@ -1,6 +1,5 @@
-# eggs: reference price $0.30 per egg ($3.60 a dozen). Sold by the egg, not the carton:
-# asked in dozens, Qwen3-8B answered "12" at every price for the high-income persona,
-# most likely meaning eggs, which read as 12 dozen ($43 a week).
+# eggs: reference price $0.30 per egg ($3.60 a dozen). Sold by the egg, because in
+# dozens the high-income persona answers "12" (eggs) at every price, read as 12 dozen.
 extends: ../base/products-other.yaml
 name: products/eggs
 

@@ -1,10 +1,10 @@
 """Colors, markers and axis styling shared by analyze.py and figures.py.
 
-One rule: each variable has one visual channel, and a hue means one thing in every
-figure. Income and price path are the only variables that get hues (from the
-Okabe-Ito palette, which is safe for color-vision deficiency); the rest use marker
-fill, line style, marker shape, grays, or (strategies) one hue used nowhere else. Figures take their colors from the named
-maps below, never by position in a list, so a color cannot drift to a new meaning.
+Each variable has one visual channel, and a hue means the same thing in every figure.
+Income and price path get hues from the Okabe-Ito palette (safe for color-vision
+deficiency); other variables use marker fill, line style, marker shape, grays, or (judge
+strategies) a hue used nowhere else. Colors are taken from the named maps below, never
+by list position.
 
     income          hue          low = blue, high = orange
     price path      hue+marker   inflationary ^ dark red, deflationary v green,
@@ -44,17 +44,15 @@ def marks(color: str, single_turn: bool = False) -> dict:
 # Reasoning (runs.yaml `reasoning`): any reasoning is a solid line, none is dashed.
 REASONING_LINESTYLES = {"none": "--", "prompted": "-", "native": "-"}
 
-# Judge strategies: shades of indigo, a hue no other variable uses, so they read apart
-# from income and paths even under color-vision deficiency (checked by CIELAB distance).
-# The one that forces eps = -1 is darkest; "other" stays gray.
-# The two dollar-amount strategies are the darker pair, the two quantity ones the lighter.
+# Judge strategies: an indigo ramp, distinct from income and path hues under
+# color-vision deficiency. Dollar-amount strategies are the darker pair, budget division
+# (which forces eps = -1) darkest; "other" is gray.
 STRATEGY_COLORS = {"budget_division": "#2E1F7A", "repeat_prior_spend": "#6A5ACD",
                    "repeat_prior_quantity": "#A89EE6", "round_number": "#D6D0F5"}
 OTHER_COLOR = GRID
 
-# Model family, used only where arms are the series. Under red-green color blindness
-# brown nears the inflationary red and cyan the low-income blue, so each arm also gets
-# its own marker shape and no figure depends on these colors alone.
+# Model family, used only where arms are the series. Each arm also has its own marker,
+# since under red-green color blindness these hues approach the path and income ones.
 FAMILY_COLORS = {"gpt": "#8C510A", "qwen": "#17A2B8"}
 ARM_MARKERS = ("o", "s", "D", "P", "X", "h")  # in runs.yaml order
 
@@ -70,7 +68,7 @@ def clean_axes(ax, grid: str | None = "y") -> None:
     ax.tick_params(colors=MUTED, labelcolor=INK)
 
 
-# Base font sizes for every figure, per-run and cross-run (used with plt.rc_context).
+# Base font sizes for every figure (used with plt.rc_context).
 FIGURE_RC = {"font.size": 9, "axes.titlesize": 10, "axes.labelsize": 9.5}
 
 

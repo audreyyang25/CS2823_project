@@ -4,7 +4,7 @@
     python scripts/reproduce.py analysis   # rebuild every run's outputs and every figure
 
 `analysis` rewrites files under results/ in place, then prints `git status results/`,
-so anything that no longer matches the committed version shows up there. A run whose
+so anything that differs from the committed version shows up there. A run whose
 replies are not committed is skipped with a note. Rerunning the models themselves
 costs money; README.md, "Rerunning the experiments", has those commands.
 """

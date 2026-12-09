@@ -19,8 +19,8 @@ class Units:
     quantity_unit: str = "ounces"  # how the prompt asks for the amount
     # Words that mark a number as a quantity, for parsing replies.
     quantity_aliases: list[str] = field(default_factory=lambda: ["ounces", "ounce", "oz"])
-    # Unused: example quantities anchored the answers and were removed from every
-    # prompt. Kept so saved configs still load and match.
+    # Not used by any prompt (example answers anchor quantities); kept so that saved
+    # run configs still load and compare equal.
     quantity_examples: str = "0, 8, 16"
     price_phrase: str = "cents per ounce"  # follows the number in the prompt
     # Words that mark a number as a price, so it is never read as a quantity.
@@ -82,8 +82,7 @@ class ModelConfig:
     # Ask for a readable summary of the hidden reasoning: "auto" | "concise" | "detailed".
     # Stored per reply as reasoning_summary; never put back into the chat history.
     reasoning_summary: str | None = None
-    # Attempts after the first, with the SDK's exponential backoff, before a call is
-    # given up on. A call that still fails is left for a resumed run, not fatal.
+    # Retries with exponential backoff; a call that still fails is left for a resumed run.
     max_retries: int = 5
     timeout: float = 60.0  # seconds per request
 
@@ -114,8 +113,7 @@ class ExperimentConfig:
     # reasoning models, keeps the history comparable to non-reasoning runs.
     keep_reasoning_in_history: bool = False
     # What the persona's budget must cover, for products that are not groceries
-    # (configs/products/). None keeps the original "household groceries" wording, so
-    # every main run's prompt and saved config are unchanged.
+    # (configs/products/). None means "household groceries".
     budget_scope: str | None = None
     model: ModelConfig = field(default_factory=ModelConfig)
 

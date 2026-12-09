@@ -37,8 +37,8 @@ pounds-to-ounces conversion.
 
 ## Why the settings are what they are
 
-**gpt-5-mini.** Effort `minimal` used no reasoning tokens at all on a probe
-(2026-11-05), so `low` is the cheapest setting that reasons. `max_tokens` counts the
+**gpt-5-mini.** Effort `minimal` used no reasoning tokens, so `low` is the cheapest
+setting that reasons. `max_tokens` counts the
 hidden reasoning; `low` used about 200 per call.
 
 **gpt-4o-mini, CoT.** `keep_reasoning_in_history` is on because with it off the model
@@ -50,8 +50,7 @@ multi-turn history therefore carries reasoning that no other arm's does.
 byte-identical to the other arms and `elicit_reasoning` stays off, like gpt-5-mini.
 Sampling follows Qwen3's thinking-mode recipe (temperature 0.6, top_p 0.95, top_k 20,
 min_p 0); the model card warns that greedier sampling loops until it hits
-`max_tokens`. `max_tokens: 3072` comes from the smoke runs (job
-`job_1794236366413_9l3dx8`, 100 calls per size):
+`max_tokens`. `max_tokens: 3072` comes from 100-call pilot runs per size:
 
 | Truncated at cap | 2048 | 2560 | 3072 |
 |---|---|---|---|
@@ -79,8 +78,7 @@ replies parse.
 
 ## The product sweep
 
-We first chose rice by trying other products in chat interfaces, and those chats
-weren't saved. `products/` re-runs that comparison systematically: `qwen3-8b-direct`,
+`products/` compares rice with other goods: `qwen3-8b-direct`,
 single-turn, 50 trials, so 600 calls per product. Only the product changes. A test
 checks that each config differs from `qwen3-8b-direct` only in the product, its units
 and wording, the price grid, the budget wording (below) and the grid size. Twelve
@@ -106,8 +104,7 @@ spends at all, roughly as in the BLS Consumer Expenditure Survey: 1.0 at low inc
 ($231 a week) and 0.55 at high ($2,115). Every other product, and every main run, keeps
 the grocery wording and budget unchanged.
 
-**What decides the appendix** (in `results/figures/products.csv`, settled before the
-run): parse rate and unit mismatches (does the model answer in the unit asked), the share
+**Selection criteria** (in `results/figures/products.csv`, fixed before the run): parse rate and unit mismatches (does the model answer in the unit asked), the share
 of answers of 0-2 and the number of distinct answers (is the quantity fine-grained
 enough for a curve), and the median amount and spend at the reference price (is it
 plausible for a household's week). The elasticity is reported, but it is the result, not

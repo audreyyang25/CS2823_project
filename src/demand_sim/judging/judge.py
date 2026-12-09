@@ -1,28 +1,11 @@
-"""LLM-as-judge over a run's chain of thought: *why* did the consumer pick that number?
+"""LLM-as-judge over a run's reasoning: why did the consumer pick that number?
 
-`analyze.py` measures what the quantities do; this measures the stated reason behind
-each one. It reads a finished run directory, sends each scratchpad to a judge model
-and writes one structured label per reply.
-
-The point is the mechanism behind an apparently arbitrary quantity. Hand-reading the
-gpt-4o-mini run found three distinct routes to a number that looks random:
-
-  "If I aim to spend around $10 on rice, at 4 cents per ounce ... 250 ounces"
-      -> a SELF-INVENTED dollar target, divided by price. The target is the arbitrary
-         part, and because it barely moves with price it forces elasticity to -1.
-  "A common purchase might be around 10 pounds (or 160 ounces)"
-      -> a round number in a DIFFERENT unit, converted. 160 oz looks arbitrary; 10 lb
-         does not. This alone explains much of the odd-looking quantity distribution.
-  "I've been consistently buying 120 ounces in the previous weeks"
-      -> an anchor on its own earlier answer, which is path dependence, not a price
-         response.
-
-So the judge extracts `spend_target_usd` as a NUMBER rather than only labelling a
-strategy. That makes its central claim arithmetically checkable: if the judge says the
-model aimed at $10 and the reply bought 250 oz at 4 c/oz, then 10 * 100 / 4 == 250
-confirms it. `verify()` does that check for every row, and `judge_report.txt` reports
-the agreement rate. A judge that cannot survive that check should not be believed, and
-an LLM grading free text is otherwise unfalsifiable.
+Reads a finished run directory, sends each reply's reasoning to a judge model, and
+writes one structured label per reply. Besides a strategy label, the judge extracts
+the dollar amount the model says it spends (`spend_target_usd`) as a number, which
+makes its reading falsifiable: `verify()` checks that target * 100 / price matches the
+quantity bought (e.g. $10 at 4 c/oz is 250 oz), and `judge_report.txt` reports the
+agreement rate.
 
 Usage:
     python -m demand_sim.judging.judge results/gpt-4o-mini-cot \\
@@ -45,11 +28,8 @@ from ..experiment.config import ExperimentConfig, ModelConfig
 from ..experiment.run import stable_int
 from ..layout import output
 
-# The strategy taxonomy, read off real scratchpads rather than invented. First drawn
-# from gpt-4o-mini-cot; revised after checking all five judged arms, where the judge
-# could not tell round numbers in ounces from round numbers in pounds (now one label,
-# with the unit in `quantity_in_other_unit`), and "repeated last week" mixed repeating
-# the quantity with repeating the dollar amount (now two labels). `arbitrary` is the
+# Strategy labels, drawn from reading the models' reasoning. A round number in another
+# unit is `round_number` with the unit in `quantity_in_other_unit`. `arbitrary` is the
 # residual: a high rate there would mean the list is missing a strategy.
 STRATEGIES = {
     "budget_division": "chose a new dollar amount to spend this week and divided it by "
@@ -67,8 +47,8 @@ STRATEGIES = {
     "arbitrary": "stated a number with no derivation or justification at all",
 }
 
-# Fields the judge must return. Kept flat and small: a long schema makes an 8B model
-# drop keys, and every field here is either aggregated or used by verify().
+# Fields the judge returns; kept flat and small, since a long schema makes an 8B model
+# drop keys.
 SCHEMA = {
     "strategies": "list of one or more keys from the strategy list",
     "primary_strategy": "the single strategy that actually produced the number",
@@ -118,12 +98,8 @@ JSON:"""
 
 
 def reasoning_text(row: dict) -> str:
-    """The text to judge: prompted scratchpad first, else a reasoning-model summary.
-
-    A run has one or the other, never both: `elicit_reasoning` fills `reasoning`, while
-    a Responses-API reasoning model hides its thinking and fills `reasoning_summary`
-    (see `docs/METHODS.md` §2.2). Judging whichever is present lets one command cover both arms.
-    """
+    """The text to judge: `reasoning` (prompted or <think>), else `reasoning_summary`
+    (Responses-API reasoning models, whose thinking is hidden)."""
     return (row.get("reasoning") or row.get("reasoning_summary") or "").strip()
 
 
@@ -151,12 +127,10 @@ _JSON_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 
 def parse_judgement(text: str) -> tuple[dict, bool]:
-    """Extract the JSON object from a judge reply, tolerantly.
+    """Extract the JSON object from a judge reply, tolerating prose or a code fence.
 
-    Small instruct models wrap JSON in prose or a ```json fence however firmly they are
-    told not to, so the first balanced-looking object wins. Returns (fields, ok) and
-    never raises: an unparseable judgement is recorded with judge_parse_ok=False and
-    excluded from the aggregates rather than aborting a 6000-row pass.
+    Returns (fields, ok) and never raises; an unparseable judgement is recorded with
+    judge_parse_ok=False and excluded from the aggregates.
     """
     match = _JSON_RE.search(text)
     if not match:
@@ -175,8 +149,7 @@ def parse_judgement(text: str) -> tuple[dict, bool]:
     out["strategies"] = [s for s in strategies if s in STRATEGIES]
     primary = obj.get("primary_strategy")
     out["primary_strategy"] = primary if primary in STRATEGIES else None
-    # A primary label that the model left out of `strategies` is still the one that
-    # produced the number, so keep the lists consistent rather than dropping it.
+    # Keep the primary label in `strategies` even if the judge left it out.
     if out["primary_strategy"] and out["primary_strategy"] not in out["strategies"]:
         out["strategies"].append(out["primary_strategy"])
 
@@ -193,10 +166,9 @@ def parse_judgement(text: str) -> tuple[dict, bool]:
 def verify(row: dict, judged: dict) -> dict:
     """Check the judge's `spend_target_usd` against the arithmetic it implies.
 
-    Prices are CENTS per unit, so a $S target at price P buys S * 100 / P units. If
-    that lands within 5% of what the reply actually bought, the judge's account of the
-    decision is confirmed by the numbers instead of merely asserted. `None` means the
-    judge reported no target, which is not a failure -- only `False` is.
+    Prices are in cents, so a $S target at price P buys S * 100 / P units; agreement
+    within 5% of the quantity bought confirms the judge's reading. `None` means the
+    judge reported no target.
     """
     target, price, quantity = judged.get("spend_target_usd"), row.get("price"), row.get("quantity")
     if not target or not price or not quantity:
@@ -209,12 +181,8 @@ def verify(row: dict, judged: dict) -> dict:
 
 
 class MockJudge(Backend):
-    """Deterministic stand-in judge, so the pipeline and verify() are testable with no GPU.
-
-    Not a stub: it reads a dollar figure out of the text with a regex and reports it, so
-    a correct verify() must confirm the rows where that figure really does explain the
-    quantity. Mirrors MockBackend's role as the test oracle.
-    """
+    """Deterministic judge for tests: reports the last dollar figure in the text, so
+    verify() must confirm exactly the rows where that figure explains the quantity."""
 
     _DOLLARS = re.compile(r"\$\s*(\d+(?:\.\d+)?)")
     _OTHER_UNIT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:pounds?|lbs?|bags?)", re.IGNORECASE)
@@ -246,13 +214,7 @@ class MockJudge(Backend):
 
 
 def make_judge(model: ModelConfig) -> Backend:
-    """A backend for the judge model, reusing the experiment's backend implementations.
-
-    The backends take an ExperimentConfig but only read `.model` (and, for the mock,
-    the units), so a shell config carrying the judge's ModelConfig is enough. Reusing
-    them means the judge inherits vLLM batching, the OpenAI retry/concurrency handling
-    and the reasoning-model paths for free rather than duplicating any of it.
-    """
+    """A backend for the judge model; the experiment backends read only `cfg.model`."""
     if model.backend == "mock":
         return MockJudge()
     return make_backend(replace(ExperimentConfig(), model=model))
@@ -272,8 +234,7 @@ def judge_run(
         cfg = yaml.safe_load(cfg_path.read_text()) or {}
 
     rows = [json.loads(line) for line in (run_dir / "responses.jsonl").open()]
-    # Only rows that HAVE reasoning and a parsed quantity can be judged: the question is
-    # why a given number was chosen, which needs both the number and the stated reason.
+    # Judging needs both a stated reason and a parsed quantity.
     todo = [r for r in rows if reasoning_text(r) and r.get("quantity") is not None]
     skipped = len(rows) - len(todo)
 
@@ -287,9 +248,8 @@ def judge_run(
                 continue
             done.add((rec["session_id"], rec["turn"]))
     if limit is not None:
-        # A hash-ordered sample, not the first N: replies are ordered by turn, so a
-        # head would be almost all week 1. Chosen before removing rows already judged,
-        # so `--limit N` names the same rows on every pass and a resumed pass finishes.
+        # A hash-ordered sample, since replies are ordered by turn and a head would be
+        # mostly week 1. Drawn before removing judged rows, so a resumed pass finishes.
         todo.sort(key=lambda r: stable_int("judge-sample", r["session_id"], r["turn"]))
         todo = todo[:limit]
     todo = [r for r in todo if (r["session_id"], r["turn"]) not in done]
@@ -302,8 +262,7 @@ def judge_run(
 
     backend = make_judge(model)
     conversations = [build_prompt(r, cfg) for r in todo]
-    # Keyed on the reply being judged, not on batch position, so a resumed pass gives
-    # the same label for the same row -- the same reason run.py keys seeds on identity.
+    # Seeds keyed on the reply, not batch position, so a resumed pass is reproducible.
     seeds = [stable_int("judge", model.name, r["session_id"], r["turn"]) for r in todo]
 
     n_bad = 0
@@ -314,8 +273,6 @@ def judge_run(
                 print(f"  [call failed, left for a rerun] {row['session_id']} t{row['turn']}: "
                       f"{type(reply).__name__}")
                 continue
-            # hit_token_limit is kept: a judgement cut off by max_tokens is the likeliest
-            # cause of unparseable JSON, which calls for a higher cap, not a new prompt.
             reply = as_reply(reply)
             judged, ok = parse_judgement(reply.text)
             n_bad += not ok
@@ -331,13 +288,14 @@ def judge_run(
                 "reasoning_chars": row.get("reasoning_chars", len(reasoning_text(row))),
             }
             f.write(json.dumps(record) + "\n")
-            f.flush()  # a killed pass keeps every label already earned
+            f.flush()
     print(f"done; {n_bad}/{len(todo)} judge replies were not parseable JSON")
     return out_path
 
 
-def summarize(path: Path, exclude: set[tuple[str, int]] = frozenset()) -> tuple["object", str]:
-    """Aggregate the labels and write the report that answers the research question.
+def summarize(path: Path, exclude: set[tuple[str, int]] = frozenset()) -> str:
+    """The text of judge_report.txt: strategy shares, the verify() agreement rate, and
+    reasoning features.
 
     `exclude` holds (session_id, turn) pairs the analysis drops (analyze.excluded_keys),
     so the shares describe the same replies the elasticities do.
@@ -369,7 +327,6 @@ def summarize(path: Path, exclude: set[tuple[str, int]] = frozenset()) -> tuple[
                .unstack(fill_value=0.0).round(3))
     lines += [share_p.to_string(), ""]
 
-    # Single-turn has no history, so this is the persona's own first-exposure strategy.
     # The judge files most held spends under budget_division, so the two dollar-amount
     # labels are also shown merged (as in fig_mechanism).
     single = ok[ok.condition == "single_turn"]
@@ -393,8 +350,6 @@ def summarize(path: Path, exclude: set[tuple[str, int]] = frozenset()) -> tuple[
             "  (a low rate means the judge's reading is NOT confirmed by the numbers;",
             "   treat the strategy shares above as unreliable if so)", ""]
 
-        # Why the quantities look random: if the model invents a different dollar target
-        # each week, the quantity inherits that noise even at a fixed price.
         lines.append("== self-invented spend target, by persona and price ==")
         tgt = (checked.groupby(["persona", "price"]).spend_target_usd
                .agg(["count", "median", "std", "nunique"]).round(2))
@@ -416,7 +371,7 @@ def summarize(path: Path, exclude: set[tuple[str, int]] = frozenset()) -> tuple[
         lines.append(f"  [{strategy}] n={len(g)}")
         for r in g.rationale.head(2):
             lines.append(f"      {r[:150]}")
-    return share, "\n".join(lines)
+    return "\n".join(lines)
 
 
 def _excluded(run_dir: Path) -> set[tuple[str, int]]:
@@ -445,7 +400,7 @@ def main() -> None:
                         help="0 for a reproducible label (default: %(default)s)")
     parser.add_argument("--max-concurrency", type=int, default=16)
     parser.add_argument("--limit", type=int, default=None,
-                        help="judge only the first N rows, for a cheap shakeout")
+                        help="judge a fixed hash-ordered sample of N rows, for a shakeout")
     parser.add_argument("--out", default="judgements.jsonl")
     args = parser.parse_args()
 
@@ -454,24 +409,22 @@ def main() -> None:
         temperature=args.temperature, top_p=1.0, max_tokens=args.max_tokens,
         base_url=args.base_url, api_key_env=args.api_key_env,
         max_concurrency=args.max_concurrency,
-        # The longest judge prompt over the Qwen3 scratchpads is 3549 tokens, and vLLM
-        # rejects an over-long prompt for the whole batch, so 8192 leaves real margin.
-        # A scratchpad is bounded by the experiment's max_tokens, so this stays enough.
+        # The longest judge prompt over the Qwen3 reasoning is ~3.5k tokens; vLLM
+        # rejects an over-long prompt for the whole batch.
         vllm_kwargs={"max_model_len": 8192, "gpu_memory_utilization": 0.90},
     )
     path = judge_run(args.run_dir, model, limit=args.limit, out_name=args.out)
 
-    # c3env has no pandas, and the labels are already saved, so a C3 job stops here
-    # and the report is built locally with judge_report.
+    # Without pandas, stop here; the report can be built later with judge_report.
     try:
         import pandas as pd
     except ImportError:
         print(f"\nwrote {path.name} ({sum(1 for _ in path.open())} labels).")
-        print("pandas is not installed here (expected inside a C3 job); summarise after "
-              f"pulling with:\n  python -m demand_sim.judging.judge_report {args.run_dir}")
+        print("pandas is not installed; build the report with:\n"
+              f"  python -m demand_sim.judging.judge_report {args.run_dir}")
         return
 
-    _, report = summarize(path, _excluded(args.run_dir))
+    report = summarize(path, _excluded(args.run_dir))
     output(args.run_dir, "judge_report.txt").write_text(report, encoding="utf-8")
     pd.read_json(path, lines=True).to_csv(output(args.run_dir, "judgements.csv"), index=False)
     print("\n" + report)

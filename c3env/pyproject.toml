@@ -1,26 +1,20 @@
-# The environment C3 builds for the job. Kept separate from the repo's own
-# pyproject.toml because vLLM has linux-only wheels: adding it to the root project
-# would break `pip install -e .` on a mac. C3 prepares this on a CPU worker (where
-# it has network) and caches it across jobs, so only the first deploy pays for it.
+# The environment run.sh and judge.sh install inside a C3 job (uv sync --frozen).
+# Separate from the root pyproject.toml because vLLM has Linux-only wheels.
 #
 # Regenerate the lock after any change:  uv lock --directory c3env
 [project]
 name = "demand-sim-c3env"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
-# vllm 0.19.1 is the NEWEST release whose torch (2.10.0) is built for CUDA 12.
-# From vllm 0.20.0 / torch 2.11.0 onward the wheels target CUDA 13, which fails on
-# C3's nextgen hosts with: "The NVIDIA driver on your system is too old (found
-# version 12020)" -- i.e. a CUDA 12.2 driver. Do not bump this without re-probing
-# the driver version on the provider you intend to run on.
+# vllm 0.19.1 is the newest release whose torch (2.10.0) targets CUDA 12; later
+# releases target CUDA 13, which the hosts' CUDA 12.2 driver cannot load.
 dependencies = [
     "vllm==0.19.1",
-    "pyyaml>=6.0.3",   # the job writes config.yaml; no network to pip-install it
-    # judge.py ends with a report that applies analyze.drop_unstated, which imports these.
+    "pyyaml>=6.0.3",
+    # judge.py's report applies analyze.drop_unstated, which needs the analysis stack.
     "pandas>=2.2", "numpy>=1.26", "scipy>=1.11", "statsmodels>=0.14", "matplotlib>=3.8",
 ]
 
-# vLLM ships linux-only wheels, so resolution is restricted to the target platform.
-# Without this, locking from macOS fails outright.
+# Resolve for the job's platform only, so locking works from any OS.
 [tool.uv]
 environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]

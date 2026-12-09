@@ -1,16 +1,13 @@
-# Every run under results/: the model, how it reasons, and what it is for. Each was
-# produced by configs/<dir>.yaml; tests/test_repo.py checks the run's saved config.yaml
-# against it, so this file cannot drift from the data.
+# Every run under results/. Each was produced by configs/<dir>.yaml, and
+# tests/test_repo.py checks the run's saved config.yaml against it.
 #
-# Order is the order every figure lists the arms (top to bottom); label is how they
-# name them. The rule, which a test enforces: GPT before Qwen3; Qwen3 by size, each
-# size's thinking arm just above its no-thinking control; within a model, native
-# reasoning, then prompted, then none.
+# Figures list the arms in this order, under `label`. The order (enforced by a test):
+# GPT before Qwen3; Qwen3 by size, each thinking arm above its no-thinking control;
+# within a model, native reasoning, then prompted, then none.
 #
 # reasoning: none | prompted (elicit_reasoning) | native (reasoning model or <think>)
 # role:      lead | robustness | control (no-thinking twin of a thinking arm)
-# job:       C3 job id(s); null for runs made against the OpenAI API from a laptop
-# date:      when the results were committed (a C3 run can finish a day earlier)
+# job:       C3 job id(s); null for OpenAI API runs
 
 runs:
   - dir: gpt-5-mini-think-low
@@ -19,7 +16,6 @@ runs:
     reasoning: native
     role: lead
     job: null
-    date: 2026-11-06
 
   - dir: gpt-4o-mini-cot
     model: gpt-4o-mini
@@ -27,7 +23,6 @@ runs:
     reasoning: prompted
     role: robustness
     job: null
-    date: 2026-11-06
 
   - dir: gpt-4o-mini-direct
     model: gpt-4o-mini
@@ -35,15 +30,13 @@ runs:
     reasoning: none
     role: robustness
     job: null
-    date: 2026-11-06
 
   - dir: qwen3-4b-think
     model: Qwen/Qwen3-4B
     label: "Qwen3-4B, thinking"
     reasoning: native
     role: robustness
-    job: [job_1794239769015_2dtu5h, job_1794271452660_yo79g3]  # failed at turn 6, then resumed
-    date: 2026-11-10
+    job: [job_1794239769015_2dtu5h, job_1794271452660_yo79g3]  # resumed once
 
   - dir: qwen3-4b-direct
     model: Qwen/Qwen3-4B
@@ -51,7 +44,6 @@ runs:
     reasoning: none
     role: control
     job: [job_1794314822658_7jkeoo]
-    date: 2026-11-10
 
   - dir: qwen3-8b-think
     model: Qwen/Qwen3-8B
@@ -59,7 +51,6 @@ runs:
     reasoning: native
     role: robustness
     job: [job_1794271956217_rmwqjj]
-    date: 2026-11-10
 
   - dir: qwen3-8b-direct
     model: Qwen/Qwen3-8B
@@ -67,7 +58,6 @@ runs:
     reasoning: none
     role: control
     job: [job_1794314822658_7jkeoo]
-    date: 2026-11-10
 
   - dir: qwen3-14b-think
     model: Qwen/Qwen3-14B
@@ -75,7 +65,6 @@ runs:
     reasoning: native
     role: robustness
     job: [job_1794276642481_29h98g]
-    date: 2026-11-10
 
   - dir: qwen3-14b-direct
     model: Qwen/Qwen3-14B
@@ -83,4 +72,3 @@ runs:
     reasoning: none
     role: control
     job: [job_1794314822658_7jkeoo]
-    date: 2026-11-10

@@ -14,9 +14,8 @@ SYSTEM_TEMPLATE = (
     "Return only your decision as a single integer number of {quantity_unit} to buy."
 )
 
-# Opt-in replacement (cfg.elicit_reasoning). It departs from Gui and Toubia (2023), so
-# it is a separate treatment. Neither prompt gives an example answer: one anchored the
-# answers on it.
+# Used when cfg.elicit_reasoning is set. It departs from Gui and Toubia (2023), so it is
+# a separate treatment. Neither prompt gives an example answer, which would anchor answers.
 SYSTEM_TEMPLATE_REASONING = (
     "You, AI, are a consumer with persona: {persona}. "
     "Your task is to act as a customer buying product {product}. "
@@ -40,11 +39,9 @@ LATER_TURN_TEMPLATE = (
 def persona_text(persona: Persona, budget_scope: str | None = None) -> str:
     """Persona description plus its derived budget.
 
-    The budget is stated as covering ALL household groceries on purpose. Saying it is
-    available for the product under test would make the budget constraint binding on a
-    single good, which forces unit elasticity by arithmetic and would measure the
-    prompt rather than the model. `budget_scope` replaces "household groceries" for a
-    product that is not a grocery (gasoline, say); None keeps the original wording.
+    The budget covers ALL household groceries on purpose: a budget for the product alone
+    would bind on a single good and force unit elasticity by arithmetic. `budget_scope`
+    replaces "household groceries" for products that are not groceries.
     """
     return (
         f"{persona.description}. Your annual income is ${persona.annual_income:,.0f}, "
@@ -138,8 +135,8 @@ def split_reasoning(text: str) -> tuple[str, str, bool]:
 def _extract(text: str, units: Units) -> tuple[float | None, bool]:
     """Pull the decision out of `text`. Returns (quantity, unit_mismatch).
 
-    Precedence matters here, because with prices as bare cents a naive "last integer"
-    would read "I'll buy 32 ounces at 6 cents" as 6. So:
+    Prices are bare cents, so "last integer wins" would read "32 ounces at 6 cents" as 6.
+    Precedence:
       1. an explicit 'ANSWER: n'
       2. a number attached to the quantity unit ('32 ounces', '32 oz')
       3. a number attached to a convertible unit ('2 pounds' -> 32), flagged
@@ -201,5 +198,5 @@ def parse_response(text: str, units: Units | None = None) -> ParsedResponse:
 
 
 def parse_quantity(text: str, units: Units | None = None) -> int | None:
-    """Convenience wrapper: just the integer."""
+    """The parsed quantity alone."""
     return parse_response(text, units).quantity

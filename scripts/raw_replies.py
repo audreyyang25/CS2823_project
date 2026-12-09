@@ -7,9 +7,8 @@ The six Qwen3 runs' responses.jsonl and transcripts.jsonl are too large to commi
 (~320 MB), so they live in one Zenodo record, gzipped, as <run>.<file>.gz. After `fetch`,
 `python scripts/reproduce.py analysis` rebuilds the -direct arms and spend_vs_price.png too.
 
-SHA256 below is the checksum of each *uncompressed* file, so `fetch` proves it restored
-exactly the bytes the analysis was run on. `pack` refuses to run if a local file no longer
-matches, since a new upload must then be a new Zenodo version with new checksums.
+SHA256 holds the checksum of each uncompressed file, so `fetch` verifies it restored
+exactly the bytes the analysis used, and `pack` refuses files that differ from them.
 """
 from __future__ import annotations
 
@@ -23,8 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 UPLOAD = ROOT / "zenodo_upload"
 
-# Set once the Zenodo record is published: the number in https://zenodo.org/records/<id>.
-ZENODO_RECORD: str | None = "24597711"  # DOI 10.5281/zenodo.24597711
+ZENODO_RECORD = "24597711"  # https://zenodo.org/records/<id>; doi:10.5281/zenodo.24597711
 
 RUNS = [f"qwen3-{size}-{mode}" for mode in ("think", "direct") for size in ("4b", "8b", "14b")]
 FILES = ["responses.jsonl", "transcripts.jsonl"]
@@ -62,7 +60,7 @@ def pack() -> None:
             key = f"{run}/{name}"
             digest = sha256(src)
             if SHA256 and SHA256.get(key) != digest:
-                sys.exit(f"{key} no longer matches the archived checksum; "
+                sys.exit(f"{key} does not match the archived checksum; "
                          "publish a new Zenodo version and update SHA256.")
             sums[key] = digest
             with open(src, "rb") as fin, gzip.open(UPLOAD / f"{run}.{name}.gz", "wb", 9) as fout:
@@ -76,8 +74,6 @@ def pack() -> None:
 
 
 def fetch() -> None:
-    if not ZENODO_RECORD:
-        sys.exit("ZENODO_RECORD is not set yet: the raw replies have not been published.")
     for run in RUNS:
         for name in FILES:
             key, dst = f"{run}/{name}", ROOT / "results" / run / name
