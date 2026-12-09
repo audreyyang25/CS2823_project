@@ -369,6 +369,18 @@ def summarize(path: Path, exclude: set[tuple[str, int]] = frozenset()) -> tuple[
                .unstack(fill_value=0.0).round(3))
     lines += [share_p.to_string(), ""]
 
+    # Single-turn has no history, so this is the persona's own first-exposure strategy.
+    # The judge files most held spends under budget_division, so the two dollar-amount
+    # labels are also shown merged (as in fig_mechanism).
+    single = ok[ok.condition == "single_turn"]
+    if len(single):
+        lines.append("== primary strategy share, single-turn, by persona ==")
+        share_s = (single.groupby("persona").primary_strategy.value_counts(normalize=True)
+                   .unstack(fill_value=0.0))
+        share_s["dollars_over_price"] = sum(
+            share_s.get(k, 0.0) for k in ("budget_division", "repeat_prior_spend"))
+        lines += [share_s.round(3).to_string(), ""]
+
     # The verification layer: does the judge's account survive arithmetic?
     checked = ok[ok.spend_target_explains_quantity.notna()]
     if len(checked):

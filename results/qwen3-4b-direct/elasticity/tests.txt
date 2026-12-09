@@ -20,6 +20,16 @@ np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn]  0.1061 0.2624 0.
 np.log(price)                                                  -0.8329 0.1449 0.0000
 np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn] -0.4322 0.1552 0.0054
 
+== H1 single-turn vs random path only [high] (interaction < 0 => multi-turn more elastic) ==
+                                                                  coef     se      p
+np.log(price)                                                  -1.1452 0.1033 0.0000
+np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn] -0.4508 0.4029 0.2633
+
+== H1 single-turn vs random path only [low] (interaction < 0 => multi-turn more elastic) ==
+                                                                  coef     se      p
+np.log(price)                                                  -0.8329 0.1450 0.0000
+np.log(price):C(setup, Treatment('single_turn'))[T.multi_turn] -0.1348 0.1664 0.4180
+
 == H2 deflationary vs inflationary at identical prices [high] ==
                                                            coef     se      p
 C(trajectory, Treatment('inflationary'))[T.deflationary] 0.1542 0.1060 0.1459
@@ -41,8 +51,8 @@ C(trajectory, Treatment('inflationary'))[T.deflationary] 0.9893 0.1183 0.0000
   P=  10.00  infl= 44.78  defl=120.00  MWU p=1e-36  defl buys more in 97% of pairs
 
 == Constant-price drift over turns [high] (turn != 0 => history effect) ==
-        coef  se   p
-turn -0.0000 NaN NaN
+        coef     se      p
+turn -0.0000 0.0000 1.0000
 
 == Constant-price drift [low] == always q=120
 

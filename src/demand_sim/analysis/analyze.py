@@ -147,9 +147,18 @@ def poisson_fit(formula: str, data: pd.DataFrame):
 
 
 def summarize(kept: pd.DataFrame, asked: pd.DataFrame) -> pd.DataFrame:
-    """Per cell: quantity stats over the replies kept, parse rate over every reply asked."""
+    """Per cell: quantity stats over the replies kept, parse rate over every reply asked.
+
+    The modal answer and its share show when one repeated answer drives a cell's mean
+    (e.g. a single huge quantity at one price); zero_share counts replies buying nothing.
+    """
     keys = ["condition", "persona", "price"]
-    aggs = dict(mean_q=("quantity", "mean"), sd_q=("quantity", "std"), n=("quantity", "size"))
+    aggs = dict(mean_q=("quantity", "mean"), sd_q=("quantity", "std"), n=("quantity", "size"),
+                median_q=("quantity", "median"),
+                modal_q=("quantity", lambda q: q.mode().iloc[0] if len(q) else np.nan),
+                modal_share=("quantity", lambda q: (q == q.mode().iloc[0]).mean()
+                             if len(q) else np.nan),
+                zero_share=("quantity", lambda q: (q == 0).mean()))
     if "reasoning_chars" in kept:
         aggs["mean_reasoning_chars"] = ("reasoning_chars", "mean")
     out = kept.groupby(keys).agg(**aggs).reset_index()
@@ -259,6 +268,15 @@ def hypothesis_tests(ok: pd.DataFrame) -> str:
                 res = poisson_fit("quantity ~ np.log(price) * C(setup, Treatment('single_turn'))", g)
                 section(f"H1 single vs multi-turn{weeks} elasticity [{persona}] "
                         "(interaction < 0 => multi-turn more elastic)", res, ["log(price)"])
+
+    # H1 again on the random path alone: its prices come in no order, so the contrast
+    # with single-turn is not confounded by a steadily rising or falling price.
+    rnd = ok[(ok.setup == "single_turn") | (ok.trajectory == "random")]
+    for persona, g in rnd.groupby("persona"):
+        if g.setup.nunique() == 2 and g.price.nunique() >= 2:
+            res = poisson_fit("quantity ~ np.log(price) * C(setup, Treatment('single_turn'))", g)
+            section(f"H1 single-turn vs random path only [{persona}] "
+                    "(interaction < 0 => multi-turn more elastic)", res, ["log(price)"])
 
     # H2: path dependence. Same prices, different order. Price fixed effects absorb
     # the price level, so the trajectory coefficient is the pure ordering effect.
@@ -762,6 +780,21 @@ def spend_anchor(ok: pd.DataFrame) -> tuple[pd.DataFrame, str]:
             f"{g.same_quantity_lag.mean():.1%}"
             + (f"; modal spend ${mode.iloc[0] / 100:,.2f} "
                f"({np.mean(cents == mode.iloc[0]):.1%})" if len(mode) else ""))
+
+    # Week by week on the random path, whose price moves either way: how often the
+    # dollar amount is held, and how often it is raised after the price falls. A low
+    # held share in one week is what pulls that week's elasticity away from -1.
+    rnd = d[d.trajectory == "random"]
+    if len(rnd):
+        out.append(f"\n== Random path, by week: spend held within {SAME_SPEND:.0%} of last "
+                   "week; raised >10% after a price fall ==")
+        fell = rnd.price < rnd.prev_price
+        raised = (rnd.spend > 1.1 * rnd.spend_lag).astype(float).where(fell)
+        by = rnd.assign(held=rnd.same_spend_lag, fell=fell, raised_after_fall=raised)
+        tab = (by.groupby(["persona", "turn"])
+               .agg(n=("held", "size"), held=("held", "mean"), price_fell=("fell", "sum"),
+                    raised_after_fall=("raised_after_fall", "mean")))
+        out.append(tab.to_string(float_format="%.3f"))
     return table, "\n".join(out).strip() + "\n"
 
 
@@ -791,6 +824,48 @@ def anchor_panel(ok: pd.DataFrame) -> tuple[pd.DataFrame, int, int]:
         same_spend_week1=np.abs(d.spend / d.spend1 - 1) <= SAME_SPEND,
         same_spend_lag=np.abs(d.spend / d.spend_lag - 1) <= SAME_SPEND,
         same_quantity_lag=d.quantity == d.prev_quantity), len(zero), n_sessions
+
+
+# Rule-based strategy labels, read off the numbers alone (no judge). A pattern "fits" a
+# reply when its quantity is what that rule would produce; several can fit at once.
+OUNCES_PER_POUND = 16
+ROUND_OUNCES = 50  # a multiple of 50 oz (100, 250, 500...) or of a whole pound is round
+BEHAVIOR_LABELS = ("budget_division", "repeat_prior_quantity", "round_number",
+                   "ambiguous", "none")
+
+
+def behavior_strategy(ok: pd.DataFrame) -> pd.DataFrame:
+    """Which of the judge's three main strategies each reply's numbers are consistent with.
+
+    Patterns (prices are cents per ounce, so a spend of q*P/100 dollars):
+      held_spend       weeks 2+: spend within SAME_SPEND of last week's
+      whole_dollars    q is what a whole-dollar amount divided by the price gives,
+                       i.e. |q - 100X/P| < 1 for the nearest whole X >= $1
+      repeat_quantity  weeks 2+: q equals last week's quantity
+      round_quantity   q > 0 is a whole number of pounds or a multiple of 50 oz
+    Families, matching panel (a) of fig_mechanism: held_spend or whole_dollars ->
+    budget_division; repeat_quantity -> repeat_prior_quantity; round_quantity ->
+    round_number. `label` is the one family that fits, "ambiguous" if several do, "none"
+    if none does. When the price did not change, repeating the quantity IS repeating the
+    spend, so every constant-path week after the first is ambiguous by construction.
+    Last week joins on turn - 1 (with_previous_week), never a shift.
+    """
+    d = with_previous_week(ok)
+    q, p = d.quantity.astype(float), d.price.astype(float)
+    has_prev = (d.setup == "multi_turn") & d.prev_quantity.notna()
+    spend, prev_spend = q * p, d.prev_quantity * d.prev_price
+    dollars = np.round(spend / 100)
+    d["held_spend"] = has_prev & (prev_spend > 0) & (np.abs(spend / prev_spend - 1) <= SAME_SPEND)
+    d["whole_dollars"] = (dollars >= 1) & (np.abs(q - 100 * dollars / p) < 1)
+    d["repeat_quantity"] = has_prev & (q == d.prev_quantity)
+    d["round_quantity"] = (q > 0) & ((q % OUNCES_PER_POUND == 0) | (q % ROUND_OUNCES == 0))
+    fam = pd.DataFrame({"budget_division": d.held_spend | d.whole_dollars,
+                        "repeat_prior_quantity": d.repeat_quantity,
+                        "round_number": d.round_quantity})
+    n = fam.sum(axis=1)
+    d["label"] = np.where(n == 0, "none", np.where(n > 1, "ambiguous", fam.idxmax(axis=1)))
+    d["fits"] = fam.apply(lambda r: "+".join(k for k in fam.columns if r[k]), axis=1)
+    return d
 
 
 def _series(ax, x, y, lo, hi, color, label, marker="o", linestyle="-"):
